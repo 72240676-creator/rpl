@@ -100,7 +100,17 @@
         </div>
         <div style="text-align: right;">
             <p><strong>Dicetak pada:</strong> {{ now()->timezone('Asia/Jakarta')->format('d F Y H:i') }} WIB</p>
-            <p><strong>Filter Tanggal:</strong> {{ request('start_date') ? request('start_date') . ' s/d ' . request('end_date') : 'Semua Periode' }}</p>
+            <p><strong>Filter Tanggal:</strong>
+                @if(!empty($startDate) && !empty($endDate))
+                    {{ $startDate }} s/d {{ $endDate }}
+                @elseif(!empty($startDate))
+                    Mulai {{ $startDate }}
+                @elseif(!empty($endDate))
+                    Sampai {{ $endDate }}
+                @else
+                    Semua Periode
+                @endif
+            </p>
         </div>
     </div>
 

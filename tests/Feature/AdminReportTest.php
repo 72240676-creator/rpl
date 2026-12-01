@@ -108,6 +108,57 @@ class AdminReportTest extends TestCase
             ->assertSee('TOPUP-000001');
     }
 
+    public function test_excel_export_filters_rows_and_summary_by_date_range(): void
+    {
+        $admin = User::create([
+            'nama' => 'Admin Filter Tanggal',
+            'email' => 'admin-date-filter@example.com',
+            'password' => Hash::make('password123'),
+            'peran' => 'admin',
+            'status_akun' => 'aktif',
+        ]);
+
+        // Transaksi Oktober (di luar rentang November)
+        $octTrx = Transaction::create([
+            'id_user' => $admin->id_user,
+            'invoice_number' => 'INV-OCT-999',
+            'payment_method' => 'e-wallet',
+            'amount' => 15000,
+            'type' => 'payment',
+            'status' => 'success',
+        ]);
+        $octTrx->forceFill(['created_at' => Carbon::create(2026, 10, 15, 10, 0, 0, 'Asia/Jakarta')->utc()])->save();
+
+        // Transaksi November (di dalam rentang)
+        $novTrx = Transaction::create([
+            'id_user' => $admin->id_user,
+            'invoice_number' => 'INV-NOV-777',
+            'payment_method' => 'e-wallet',
+            'amount' => 42000,
+            'type' => 'payment',
+            'status' => 'success',
+        ]);
+        $novTrx->forceFill(['created_at' => Carbon::create(2026, 11, 20, 14, 0, 0, 'Asia/Jakarta')->utc()])->save();
+
+        $res = $this->actingAs($admin)->get(route('admin.reports.export.excel', [
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-11-30',
+        ]));
+
+        $res->assertOk();
+        $this->assertStringContainsString('2026-11-01_sd_2026-11-30.xlsx', $res->headers->get('Content-Disposition'));
+
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($res->getFile()->getPathname()) === true);
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        $this->assertStringContainsString('Periode: 2026-11-01 s/d 2026-11-30', $sheetXml);
+        $this->assertStringContainsString('INV-NOV-777', $sheetXml);
+        $this->assertStringNotContainsString('INV-OCT-999', $sheetXml);
+        $this->assertStringContainsString('<v>42000</v>', $sheetXml);
+    }
+
     public function test_admin_can_view_transaction_and_revenue_reports(): void
     {
         $admin = User::create([

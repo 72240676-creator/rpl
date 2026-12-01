@@ -2,71 +2,126 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Transaction;
 use App\Models\ChargingSession;
+use App\Models\Transaction;
 use App\Services\ExcelReportExporter;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
-    private function buildQuery(Request $request)
+    /**
+     * Ambil rentang waktu filter (WIB dikonversi ke UTC sesuai penyimpanan database).
+     *
+     * @return array{start: ?Carbon, end: ?Carbon, start_date: ?string, end_date: ?string}
+     */
+    private function resolveDateFilter(Request $request): array
     {
-        $query = Transaction::with([
-            'user',
-            'chargingSession.user',
-            'chargingSession.charger.location'
-        ]);
+        $startDate = $request->filled('start_date') ? trim((string) $request->input('start_date')) : null;
+        $endDate = $request->filled('end_date') ? trim((string) $request->input('end_date')) : null;
 
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('created_at', [
-                $request->start_date . ' 00:00:00',
-                $request->end_date . ' 23:59:59'
-            ]);
+        if ($startDate && $endDate && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $startBound = null;
+        $endBound = null;
+
+        if ($startDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+            $startBound = Carbon::createFromFormat('Y-m-d', $startDate, 'Asia/Jakarta')->startOfDay()->utc();
+        } else {
+            $startDate = null;
+        }
+
+        if ($endDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+            $endBound = Carbon::createFromFormat('Y-m-d', $endDate, 'Asia/Jakarta')->endOfDay()->utc();
+        } else {
+            $endDate = null;
+        }
+
+        return [
+            'start' => $startBound,
+            'end' => $endBound,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+        ];
+    }
+
+    private function applyDateRange($query, array $filter, string $column = 'created_at')
+    {
+        if ($filter['start'] && $filter['end']) {
+            $query->whereBetween($column, [$filter['start'], $filter['end']]);
+        } elseif ($filter['start']) {
+            $query->where($column, '>=', $filter['start']);
+        } elseif ($filter['end']) {
+            $query->where($column, '<=', $filter['end']);
         }
 
         return $query;
     }
 
+    private function buildReportData(Request $request): array
+    {
+        $filter = $this->resolveDateFilter($request);
+
+        $trxQuery = Transaction::with([
+            'user',
+            'chargingSession.user',
+            'chargingSession.charger.location',
+        ]);
+        $this->applyDateRange($trxQuery, $filter, 'created_at');
+        $transactions = $trxQuery->latest()->get();
+
+        $revenueQuery = Transaction::where('type', 'payment')
+            ->whereIn('status', ['paid', 'success', 'completed']);
+        $this->applyDateRange($revenueQuery, $filter, 'created_at');
+        $totalPendapatan = (float) $revenueQuery->sum('amount');
+
+        $sessionQuery = ChargingSession::query();
+        $this->applyDateRange($sessionQuery, $filter, 'created_at');
+        $totalPengisian = (int) (clone $sessionQuery)->count();
+        $totalDayaKwh = (float) ((clone $sessionQuery)->sum('energy_consumed_kwh') ?? 0);
+
+        return [
+            'transactions' => $transactions,
+            'totalPendapatan' => $totalPendapatan,
+            'totalPengisian' => $totalPengisian,
+            'totalDayaKwh' => $totalDayaKwh,
+            'startDate' => $filter['start_date'],
+            'endDate' => $filter['end_date'],
+        ];
+    }
+
     public function index(Request $request)
     {
-        $transactions = $this->buildQuery($request)->latest()->get();
+        $data = $this->buildReportData($request);
 
-        $totalPendapatan = Transaction::where('type', 'payment')
-            ->whereIn('status', ['paid', 'success', 'completed'])
-            ->sum('amount');
-        $totalPengisian  = ChargingSession::count();
-        $totalDayaKwh    = ChargingSession::sum('energy_consumed_kwh') ?? 0;
-
-        return view('admin.reports.index', compact(
-            'transactions',
-            'totalPendapatan',
-            'totalPengisian',
-            'totalDayaKwh'
-        ));
+        return view('admin.reports.index', $data);
     }
 
     public function exportExcel(Request $request, ExcelReportExporter $exporter): BinaryFileResponse
     {
-        $transactions = $this->buildQuery($request)->latest()->get();
-
-        $totalPendapatan = (float) Transaction::where('type', 'payment')
-            ->whereIn('status', ['paid', 'success', 'completed'])
-            ->sum('amount');
-        $totalPengisian  = (int) ChargingSession::count();
-        $totalDayaKwh    = (float) (ChargingSession::sum('energy_consumed_kwh') ?? 0);
+        $data = $this->buildReportData($request);
 
         $filePath = $exporter->generateTransactionsWorkbook(
-            $transactions,
-            $totalPendapatan,
-            $totalPengisian,
-            $totalDayaKwh,
-            $request->input('start_date'),
-            $request->input('end_date')
+            $data['transactions'],
+            $data['totalPendapatan'],
+            $data['totalPengisian'],
+            $data['totalDayaKwh'],
+            $data['startDate'],
+            $data['endDate']
         );
 
-        $filename = 'laporan-transaksi-spklu-' . now()->timezone('Asia/Jakarta')->format('Y-m-d_His') . '.xlsx';
+        $suffix = match (true) {
+            $data['startDate'] && $data['endDate'] => "{$data['startDate']}_sd_{$data['endDate']}",
+            $data['startDate'] !== null => "mulai_{$data['startDate']}",
+            $data['endDate'] !== null => "sampai_{$data['endDate']}",
+            default => now()->timezone('Asia/Jakarta')->format('Y-m-d_His'),
+        };
+
+        $filename = "laporan-transaksi-spklu-{$suffix}.xlsx";
 
         return response()->download($filePath, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -75,8 +130,9 @@ class ReportController extends Controller
 
     public function exportCsv(Request $request): StreamedResponse
     {
-        $transactions = $this->buildQuery($request)->latest()->get();
-        $filename = 'laporan-transaksi-spklu-' . now()->format('Y-m-d_His') . '.csv';
+        $data = $this->buildReportData($request);
+        $transactions = $data['transactions'];
+        $filename = 'laporan-transaksi-spklu-' . now()->timezone('Asia/Jakarta')->format('Y-m-d_His') . '.csv';
 
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -91,7 +147,6 @@ class ReportController extends Controller
             // Instruksi pemisah kolom titik koma agar Excel regional Indonesia otomatis memecah kolom
             fwrite($file, "sep=;\r\n");
 
-            // CSV Headers
             fputcsv($file, [
                 'No. Invoice',
                 'Tipe Transaksi',
@@ -136,19 +191,8 @@ class ReportController extends Controller
 
     public function printReport(Request $request)
     {
-        $transactions = $this->buildQuery($request)->latest()->get();
+        $data = $this->buildReportData($request);
 
-        $totalPendapatan = Transaction::where('type', 'payment')
-            ->whereIn('status', ['paid', 'success', 'completed'])
-            ->sum('amount');
-        $totalPengisian  = ChargingSession::count();
-        $totalDayaKwh    = ChargingSession::sum('energy_consumed_kwh') ?? 0;
-
-        return view('admin.reports.print', compact(
-            'transactions',
-            'totalPendapatan',
-            'totalPengisian',
-            'totalDayaKwh'
-        ));
+        return view('admin.reports.print', $data);
     }
 }

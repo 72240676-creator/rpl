@@ -28,24 +28,44 @@
     <div style="background: #ffffff; padding: 16px; border-radius: 14px; border: 1px solid #e2e8f0; margin-bottom: 24px;">
         <form method="GET" action="{{ route('admin.reports.index') }}" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;">
             <div>
-                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">Dari Tanggal</label>
-                <input type="date" name="start_date" value="{{ request('start_date') }}" style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
+                <label for="startDateInput" style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">Dari Tanggal</label>
+                <input id="startDateInput" type="date" name="start_date" value="{{ $startDate ?? request('start_date') }}" style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
             </div>
             <div>
-                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">Sampai Tanggal</label>
-                <input type="date" name="end_date" value="{{ request('end_date') }}" style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
+                <label for="endDateInput" style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">Sampai Tanggal</label>
+                <input id="endDateInput" type="date" name="end_date" value="{{ $endDate ?? request('end_date') }}" style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
             </div>
             <button type="submit" style="background: #059669; color: #ffffff; border: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">Filter</button>
             <a href="{{ route('admin.reports.index') }}" style="background: #f1f5f9; color: #475569; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;">Reset</a>
             <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
-                <a href="{{ route('admin.reports.export.excel', request()->query()) }}" style="background: #059669; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                <a id="btnExportExcel"
+                   data-base-url="{{ route('admin.reports.export.excel') }}"
+                   href="{{ route('admin.reports.export.excel', array_filter(['start_date' => $startDate ?? request('start_date'), 'end_date' => $endDate ?? request('end_date')])) }}"
+                   style="background: #059669; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
                     📊 Ekspor Excel (.xlsx)
                 </a>
-                <a href="{{ route('admin.reports.print', request()->query()) }}" target="_blank" style="background: #475569; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                <a id="btnPrintReport"
+                   data-base-url="{{ route('admin.reports.print') }}"
+                   href="{{ route('admin.reports.print', array_filter(['start_date' => $startDate ?? request('start_date'), 'end_date' => $endDate ?? request('end_date')])) }}"
+                   target="_blank"
+                   style="background: #475569; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
                     🖨️ Cetak Rekap
                 </a>
             </div>
         </form>
+        @if (!empty($startDate) || !empty($endDate))
+            <div style="margin-top: 10px; font-size: 12px; color: #047857; font-weight: 600;">
+                📅 Filter aktif:
+                @if (!empty($startDate) && !empty($endDate))
+                    {{ $startDate }} s/d {{ $endDate }}
+                @elseif (!empty($startDate))
+                    Mulai {{ $startDate }}
+                @else
+                    Sampai {{ $endDate }}
+                @endif
+                — Ekspor Excel &amp; Cetak Rekap akan mengikuti periode ini.
+            </div>
+        @endif
     </div>
 
     <!-- Tabel Data Laporan -->
@@ -108,4 +128,30 @@
         </table>
     </div>
 </div>
+
+<script>
+    (function () {
+        const startInput = document.getElementById('startDateInput');
+        const endInput = document.getElementById('endDateInput');
+        const btnExcel = document.getElementById('btnExportExcel');
+        const btnPrint = document.getElementById('btnPrintReport');
+
+        function syncExportUrls() {
+            const params = new URLSearchParams();
+            if (startInput && startInput.value) params.set('start_date', startInput.value);
+            if (endInput && endInput.value) params.set('end_date', endInput.value);
+            const qs = params.toString();
+
+            [btnExcel, btnPrint].forEach(function (btn) {
+                if (!btn) return;
+                const base = btn.getAttribute('data-base-url');
+                btn.setAttribute('href', qs ? base + '?' + qs : base);
+            });
+        }
+
+        if (startInput) startInput.addEventListener('change', syncExportUrls);
+        if (endInput) endInput.addEventListener('change', syncExportUrls);
+        syncExportUrls();
+    })();
+</script>
 @endsection

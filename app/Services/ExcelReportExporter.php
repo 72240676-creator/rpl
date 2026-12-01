@@ -70,9 +70,12 @@ class ExcelReportExporter
         ?string $startDate,
         ?string $endDate
     ): string {
-        $periode = ($startDate && $endDate)
-            ? "{$startDate} s/d {$endDate}"
-            : 'Semua Periode';
+        $periode = match (true) {
+            $startDate && $endDate => "{$startDate} s/d {$endDate}",
+            $startDate !== null => "Mulai {$startDate}",
+            $endDate !== null => "Sampai {$endDate}",
+            default => 'Semua Periode',
+        };
         $printedAt = now()->timezone('Asia/Jakarta')->format('d M Y H:i') . ' WIB';
 
         $rows = [];
