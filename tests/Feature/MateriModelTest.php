@@ -11,6 +11,15 @@ class MateriModelTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * A basic feature test example.
+     */
+    public function test_example(): void
+    {
+        $response = $this->get('/');
+        $response->assertStatus(302); // redirect ke /login
+    }
+
     private function createUser(array $overrides = []): User
     {
         return User::create(array_merge([

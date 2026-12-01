@@ -202,6 +202,107 @@
         text-decoration: underline;
     }
 
+    .history-filter-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 22px;
+    }
+
+    .history-filter-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 16px;
+        border-radius: 999px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #475569;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: all 0.15s ease;
+    }
+
+    .history-filter-tab:hover {
+        border-color: #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+    }
+
+    .history-filter-tab.active {
+        border-color: #059669;
+        background: #ecfdf5;
+        color: #047857;
+    }
+
+    .history-filter-tab.pending-tab.active {
+        border-color: #d97706;
+        background: #fffbeb;
+        color: #b45309;
+    }
+
+    .filter-tab-badge {
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .filter-tab-badge.alert {
+        background: #ffedd5;
+        color: #9a3412;
+    }
+
+    .pending-action-box {
+        margin-top: 16px;
+        padding: 16px 18px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-left: 4px solid #d97706;
+        border-radius: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .pending-action-copy {
+        flex: 1 1 260px;
+        font-size: 13px;
+        color: #92400e;
+        line-height: 1.55;
+    }
+
+    .pending-action-copy strong {
+        color: #78350f;
+    }
+
+    .btn-pay-now {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 18px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #d97706 0%, #ea580c 100%);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+        box-shadow: 0 4px 12px rgba(217, 119, 6, 0.24);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-pay-now:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(217, 119, 6, 0.32);
+        color: #ffffff;
+    }
+
     .empty-state-box {
         padding: 56px 24px;
         text-align: center;
@@ -264,6 +365,27 @@
         <p>Lihat detail pemakaian energi dan biaya untuk setiap sesi pengisian kendaraan Anda.</p>
     </header>
 
+    {{-- Tab Filter Status --}}
+    @if (($totalCount ?? 0) > 0)
+        <nav class="history-filter-tabs" aria-label="Filter status riwayat charging">
+            <a href="{{ route('charging.history') }}"
+               class="history-filter-tab {{ ($activeFilter ?? 'all') === 'all' ? 'active' : '' }}">
+                Semua
+                <span class="filter-tab-badge">{{ $totalCount }}</span>
+            </a>
+            <a href="{{ route('charging.history', ['status' => 'pending']) }}"
+               class="history-filter-tab pending-tab {{ ($activeFilter ?? 'all') === 'pending' ? 'active' : '' }}">
+                Menunggu Pembayaran
+                <span class="filter-tab-badge {{ ($pendingCount ?? 0) > 0 ? 'alert' : '' }}">{{ $pendingCount ?? 0 }}</span>
+            </a>
+            <a href="{{ route('charging.history', ['status' => 'paid']) }}"
+               class="history-filter-tab {{ ($activeFilter ?? 'all') === 'paid' ? 'active' : '' }}">
+                Lunas
+                <span class="filter-tab-badge">{{ $paidCount ?? 0 }}</span>
+            </a>
+        </nav>
+    @endif
+
     @forelse ($histories as $history)
         @php
             $transaction = $history->transactions->first();
@@ -276,6 +398,8 @@
             $durationMinutes = $durationSeconds !== null ? intdiv($durationSeconds % 3600, 60) : null;
             $remainingSeconds = $durationSeconds !== null ? $durationSeconds % 60 : null;
             $amount = $transaction?->amount ?? $history->total_cost ?? 0;
+            $reservedAmount = (float) ($history->reserved_amount ?? 0);
+            $estimatedRefund = max(0, $reservedAmount - (float) $amount);
             $startTimeWib = $history->start_time?->copy()->timezone('Asia/Jakarta');
             $endTimeWib = $history->end_time?->copy()->timezone('Asia/Jakarta');
             $paidAtWib = $transaction?->paid_at?->copy()->timezone('Asia/Jakarta');
@@ -374,14 +498,39 @@
                         ·
                         <a class="invoice-action-link" href="{{ route('charging.invoice.pdf', $history->id) }}">Unduh PDF</a>
                     </div>
+                @elseif (!$isPaid)
+                    <div class="pending-action-box">
+                        <div class="pending-action-copy">
+                            @if ($reservedAmount > 0)
+                                <strong>⏳ Dana reservasi Rp {{ number_format($reservedAmount, 0, ',', '.') }} sedang ditahan.</strong><br>
+                                Selesaikan pembayaran sebesar <strong>Rp {{ number_format((float) $amount, 0, ',', '.') }}</strong> agar sisa saldo <strong>Rp {{ number_format($estimatedRefund, 0, ',', '.') }}</strong> otomatis dikembalikan ke dompet Anda.
+                            @else
+                                <strong>⏳ Pembayaran belum diselesaikan.</strong><br>
+                                Klik tombol di samping untuk meninjau tagihan dan menyelesaikan pembayaran sesi ini.
+                            @endif
+                        </div>
+                        <a class="btn-pay-now" href="{{ route('charging.payment.view', $history->id) }}">
+                            💳 Selesaikan Pembayaran <span aria-hidden="true">→</span>
+                        </a>
+                    </div>
                 @endif
             </div>
         </article>
     @empty
         <section class="empty-state-box">
-            <div class="empty-state-icon" aria-hidden="true">🔋</div>
-            <h2>Belum Ada Riwayat Charging</h2>
-            <p>Riwayat pengisian dan rincian biayanya akan muncul di sini setelah sesi charging selesai.</p>
+            @if (($activeFilter ?? 'all') === 'pending')
+                <div class="empty-state-icon" aria-hidden="true">✅</div>
+                <h2>Tidak Ada Tagihan Tertunda</h2>
+                <p>Semua sesi pengisian daya Anda sudah lunas dan tidak ada dana reservasi yang tertahan.</p>
+            @elseif (($activeFilter ?? 'all') === 'paid')
+                <div class="empty-state-icon" aria-hidden="true">📄</div>
+                <h2>Belum Ada Transaksi Lunas</h2>
+                <p>Sesi pengisian yang sudah diselesaikan pembayarannya akan tampil di sini.</p>
+            @else
+                <div class="empty-state-icon" aria-hidden="true">🔋</div>
+                <h2>Belum Ada Riwayat Charging</h2>
+                <p>Riwayat pengisian dan rincian biayanya akan muncul di sini setelah sesi charging selesai.</p>
+            @endif
         </section>
     @endforelse
 </div>

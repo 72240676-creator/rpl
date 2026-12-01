@@ -22,7 +22,13 @@ class Location extends Model
         'fasilitas',
         'foto',
         'status',
+        'operator_id',
     ];
+
+    public function operator()
+    {
+        return $this->belongsTo(User::class, 'operator_id', 'id_user');
+    }
 
     public function chargers(): HasMany
     {

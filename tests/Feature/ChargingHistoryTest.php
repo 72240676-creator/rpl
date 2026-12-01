@@ -148,4 +148,97 @@ class ChargingHistoryTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', $response->headers->get('content-type'));
     }
+
+    public function test_pending_session_shows_pay_button_filter_tabs_and_dashboard_reminder(): void
+    {
+        $user = User::create([
+            'nama' => 'Pengemudi Pending',
+            'email' => 'driver-pending@example.com',
+            'password' => Hash::make('password123'),
+            'peran' => 'pengemudi',
+            'status_akun' => 'aktif',
+            'saldo' => 100000,
+        ]);
+        $location = Location::create([
+            'nama_lokasi' => 'SPKLU Tugu',
+            'alamat' => 'Jl. Margo Utomo',
+            'latitude' => -7.7828,
+            'longitude' => 110.3670,
+            'jam_operasional' => '24 Jam',
+            'status' => 'aktif',
+        ]);
+        $charger = Charger::create([
+            'id_location' => $location->id_location,
+            'device_number' => 'TUGU-02',
+            'connector_type' => 'Type 2',
+            'max_power_kw' => 22,
+            'price_per_kwh' => 2000,
+            'is_online' => true,
+            'status' => 'tersedia',
+        ]);
+        $vehicle = Vehicle::create([
+            'id_user' => $user->id_user,
+            'merek' => 'Wuling',
+            'model' => 'Air EV',
+            'nomor_polisi' => 'AB 1234 EV',
+            'tipe_konektor' => 'Type 2',
+        ]);
+
+        $pendingSession = ChargingSession::create([
+            'user_id' => $user->id_user,
+            'charger_id' => $charger->id_charger,
+            'vehicle_id' => $vehicle->id_vehicle,
+            'start_time' => Carbon::parse('2026-11-25 08:30:24'),
+            'end_time' => Carbon::parse('2026-11-25 08:30:29'),
+            'energy_consumed_kwh' => 0.014,
+            'reserved_amount' => 50000,
+            'total_cost' => 28,
+            'status' => 'completed',
+        ]);
+
+        $paidSession = ChargingSession::create([
+            'user_id' => $user->id_user,
+            'charger_id' => $charger->id_charger,
+            'vehicle_id' => $vehicle->id_vehicle,
+            'start_time' => Carbon::parse('2026-11-24 08:00:00'),
+            'end_time' => Carbon::parse('2026-11-24 08:30:00'),
+            'energy_consumed_kwh' => 1.5,
+            'reserved_amount' => 50000,
+            'total_cost' => 3000,
+            'status' => 'paid',
+        ]);
+        Transaction::create([
+            'id_user' => $user->id_user,
+            'session_id' => $paidSession->id,
+            'invoice_number' => 'INV-PAID-001',
+            'payment_method' => 'e-wallet',
+            'amount' => 3000,
+            'type' => 'payment',
+            'status' => 'success',
+            'paid_at' => Carbon::parse('2026-11-24 08:31:00'),
+        ]);
+
+        // 1. Halaman riwayat filter pending hanya tampilkan sesi pending + tombol bayar + estimasi refund
+        $this->actingAs($user)->get(route('charging.history', ['status' => 'pending']))
+            ->assertOk()
+            ->assertSee('Sesi Charging #' . $pendingSession->id)
+            ->assertDontSee('Sesi Charging #' . $paidSession->id)
+            ->assertSee('Selesaikan Pembayaran')
+            ->assertSee(route('charging.payment.view', $pendingSession->id), false)
+            ->assertSee('Rp 50.000')
+            ->assertSee('Rp 49.972');
+
+        // 2. Halaman riwayat filter paid hanya tampilkan sesi lunas
+        $this->actingAs($user)->get(route('charging.history', ['status' => 'paid']))
+            ->assertOk()
+            ->assertSee('Sesi Charging #' . $paidSession->id)
+            ->assertDontSee('Sesi Charging #' . $pendingSession->id);
+
+        // 3. Dashboard pengemudi menampilkan banner pengingat pembayaran tertunda
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('menunggu penyelesaian pembayaran')
+            ->assertSee('Selesaikan Sekarang')
+            ->assertSee(route('charging.payment.view', $pendingSession->id), false);
+    }
 }

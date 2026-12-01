@@ -37,6 +37,14 @@
             </div>
             <button type="submit" style="background: #059669; color: #ffffff; border: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">Filter</button>
             <a href="{{ route('admin.reports.index') }}" style="background: #f1f5f9; color: #475569; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;">Reset</a>
+            <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                <a href="{{ route('admin.reports.export.excel', request()->query()) }}" style="background: #059669; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                    📊 Ekspor Excel (.xlsx)
+                </a>
+                <a href="{{ route('admin.reports.print', request()->query()) }}" target="_blank" style="background: #475569; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                    🖨️ Cetak Rekap
+                </a>
+            </div>
         </form>
     </div>
 

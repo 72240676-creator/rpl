@@ -21,7 +21,56 @@ class LocationController extends Controller
             });
         }
 
+        // Filter tipe konektor (CCS2, Type 2, CHAdeMO)
+        if ($request->filled('connector_type') && $request->connector_type !== 'all') {
+            $connector = $request->connector_type;
+            $query->whereHas('chargers', function ($q) use ($connector) {
+                $q->where('connector_type', 'like', '%' . $connector . '%');
+            });
+        }
+
+        // Filter status ketersediaan (hanya SPKLU dengan charger tersedia dan online)
+        if ($request->boolean('available_only') || $request->input('availability') === 'available') {
+            $query->whereHas('chargers', function ($q) {
+                $q->where('status', 'tersedia')
+                  ->where('is_online', true);
+            });
+        }
+
+        // Filter daya minimum (misal: fast charging >= 50 kW)
+        if ($request->filled('min_power') && $request->min_power !== 'all') {
+            $minPower = (float) $request->min_power;
+            $query->whereHas('chargers', function ($q) use ($minPower) {
+                $q->where('max_power_kw', '>=', $minPower);
+            });
+        }
+
         $locations = $query->get();
+
+        // Pengurutan jarak jika GPS lat & lng dikirimkan pengguna (Formula Haversine)
+        if ($request->filled('lat') && $request->filled('lng')) {
+            $userLat = (float) $request->lat;
+            $userLng = (float) $request->lng;
+
+            $locations = $locations->sortBy(function ($loc) use ($userLat, $userLng) {
+                $earthRadius = 6371; // km
+                $dLat = deg2rad((float) $loc->latitude - $userLat);
+                $dLon = deg2rad((float) $loc->longitude - $userLng);
+                $a = sin($dLat / 2) * sin($dLat / 2) +
+                     cos(deg2rad($userLat)) * cos(deg2rad((float) $loc->latitude)) *
+                     sin($dLon / 2) * sin($dLon / 2);
+                $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+                return $earthRadius * $c;
+            })->values();
+        }
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'count' => $locations->count(),
+                'data' => $locations,
+            ]);
+        }
 
         return view('locations.index', compact('locations'));
     }

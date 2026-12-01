@@ -44,6 +44,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Relasi ke stasiun SPKLU yang ditugaskan ke operator ini.
+     */
+    public function assignedLocations()
+    {
+        return $this->hasMany(Location::class, 'operator_id', 'id_user');
+    }
+
+    /**
      * Helper pemeriksaan peran (Role check).
      */
     public function isAdmin(): bool

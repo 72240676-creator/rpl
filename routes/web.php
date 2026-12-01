@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -16,6 +15,7 @@ use App\Http\Controllers\LaporanPenggunaController;
 use App\Http\Controllers\StationController;
 use App\Http\Controllers\OperatorDashboardController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminOperatorController;
 use App\Http\Controllers\WalletController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\ReportController;
@@ -62,6 +62,12 @@ Route::middleware('guest')->group(function () {
         ->name('register');
 
     Route::post('/register', [AuthController::class, 'register']);
+
+    Route::get('/forgot-password', [AuthController::class, 'showForgotPasswordForm'])
+        ->name('password.request');
+
+    Route::post('/forgot-password', [AuthController::class, 'processForgotPassword'])
+        ->name('password.update');
 
 });
 
@@ -326,6 +332,24 @@ Route::middleware('auth')->group(function () {
             // Laporan Transaksi & Pendapatan
             Route::get('/reports', [ReportController::class, 'index'])
                 ->name('reports.index');
+            Route::get('/reports/export-excel', [ReportController::class, 'exportExcel'])
+                ->name('reports.export.excel');
+            Route::get('/reports/export-csv', [ReportController::class, 'exportCsv'])
+                ->name('reports.export.csv');
+            Route::get('/reports/print', [ReportController::class, 'printReport'])
+                ->name('reports.print');
+
+            // Manajemen Operator SPKLU (FR-09)
+            Route::get('/operators', [AdminOperatorController::class, 'index'])
+                ->name('operators.index');
+            Route::post('/operators', [AdminOperatorController::class, 'store'])
+                ->name('operators.store');
+            Route::put('/operators/{id_user}', [AdminOperatorController::class, 'update'])
+                ->name('operators.update');
+            Route::post('/operators/{id_user}/reset-password', [AdminOperatorController::class, 'resetPassword'])
+                ->name('operators.reset-password');
+            Route::delete('/operators/{id_user}', [AdminOperatorController::class, 'destroy'])
+                ->name('operators.destroy');
 
         });
 

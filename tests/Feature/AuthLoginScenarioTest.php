@@ -137,4 +137,13 @@ class AuthLoginScenarioTest extends TestCase
         $response->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($admin);
     }
+
+    public function test_login_page_renders_toggle_password_visibility_button(): void
+    {
+        $response = $this->get(route('login'));
+        $response->assertOk()
+            ->assertSee('id="togglePassword"', false)
+            ->assertSee('toggle-password-btn', false)
+            ->assertSee('id="password"', false);
+    }
 }

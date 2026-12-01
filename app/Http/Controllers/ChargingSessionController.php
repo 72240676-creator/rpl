@@ -596,13 +596,13 @@ class ChargingSessionController extends Controller
     /**
      * Riwayat charging.
      */
-    public function history()
+    public function history(Request $request)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $userId = $user->id_user ?? $user->id;
 
-        $histories = ChargingSession::with([
+        $allHistories = ChargingSession::with([
                 'charger.location',
                 'vehicle',
                 'transactions' => fn ($query) => $query->where('status', 'success')->latest('paid_at'),
@@ -612,9 +612,25 @@ class ChargingSessionController extends Controller
             ->orderBy('end_time', 'desc')
             ->get();
 
+        $isPaidFn = static fn (ChargingSession $s): bool => $s->status === 'paid' || $s->transactions->isNotEmpty();
+
+        $totalCount = $allHistories->count();
+        $paidCount = $allHistories->filter($isPaidFn)->count();
+        $pendingCount = $totalCount - $paidCount;
+
+        $activeFilter = in_array($request->query('status'), ['all', 'pending', 'paid'], true)
+            ? $request->query('status')
+            : 'all';
+
+        $histories = match ($activeFilter) {
+            'pending' => $allHistories->reject($isPaidFn)->values(),
+            'paid' => $allHistories->filter($isPaidFn)->values(),
+            default => $allHistories,
+        };
+
         return view(
             'riwayat',
-            compact('histories')
+            compact('histories', 'activeFilter', 'totalCount', 'pendingCount', 'paidCount')
         );
     }
 }

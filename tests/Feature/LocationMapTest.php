@@ -55,4 +55,63 @@ class LocationMapTest extends TestCase
         $response->assertSee('data-lat="-7.771234"', false);
         $response->assertSee('data-lng="110.37891"', false);
     }
+
+    public function test_user_can_filter_locations_by_connector_type_and_availability(): void
+    {
+        $user = User::create([
+            'nama' => 'Pengemudi Filter',
+            'email' => 'driver-filter@example.com',
+            'password' => Hash::make('password123'),
+            'peran' => 'pengemudi',
+            'status_akun' => 'aktif',
+        ]);
+
+        $locCcs = Location::create([
+            'nama_lokasi' => 'SPKLU CCS Station',
+            'alamat' => 'Jl. CCS No. 1',
+            'latitude' => -7.7711,
+            'longitude' => 110.3781,
+            'jam_operasional' => '24 Jam',
+            'status' => 'aktif',
+        ]);
+        Charger::create([
+            'id_location' => $locCcs->id_location,
+            'device_number' => 'CCS-CHG-01',
+            'connector_type' => 'CCS2',
+            'max_power_kw' => 50,
+            'price_per_kwh' => 2500,
+            'is_online' => true,
+            'status' => 'tersedia',
+        ]);
+
+        $locType2 = Location::create([
+            'nama_lokasi' => 'SPKLU Type 2 Only',
+            'alamat' => 'Jl. Type2 No. 2',
+            'latitude' => -7.7722,
+            'longitude' => 110.3792,
+            'jam_operasional' => '24 Jam',
+            'status' => 'aktif',
+        ]);
+        Charger::create([
+            'id_location' => $locType2->id_location,
+            'device_number' => 'TYPE2-CHG-01',
+            'connector_type' => 'Type 2',
+            'max_power_kw' => 22,
+            'price_per_kwh' => 2000,
+            'is_online' => true,
+            'status' => 'digunakan',
+        ]);
+
+        // Filter connector CCS2
+        $response = $this->actingAs($user)->get(route('locations.index', ['connector_type' => 'CCS2']));
+        $response->assertOk()
+            ->assertSee('SPKLU CCS Station')
+            ->assertDontSee('SPKLU Type 2 Only');
+
+        // Filter availability only
+        $resAvail = $this->actingAs($user)->get(route('locations.index', ['available_only' => 1]));
+        $resAvail->assertOk()
+            ->assertSee('SPKLU CCS Station')
+            ->assertDontSee('SPKLU Type 2 Only');
+    }
 }

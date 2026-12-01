@@ -259,6 +259,11 @@
         .nav-menu a.active { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
         .nav-menu .nav-logout { color: #dc2626; background: #fef2f2; border-color: #fecaca; }
         .nav-menu .nav-logout:hover { background: #fee2e2; }
+        .nav-badge-count {
+            background: #ef4444; color: #ffffff; font-size: 10px; font-weight: 700;
+            padding: 1px 6px; border-radius: 999px; margin-left: 3px; display: inline-block;
+            line-height: 1.4;
+        }
         @media (max-width: 800px) {
             .top-navbar { padding: 16px 20px; }
             .nav-menu { width: 100%; }
@@ -277,6 +282,11 @@
         </div>
 
         @auth
+            @php
+                $unreadNotifCount = \App\Models\Notification::where('user_id', auth()->user()->id_user ?? auth()->id())
+                    ->where('is_read', false)
+                    ->count();
+            @endphp
             <div class="nav-menu">
                 @if(auth()->user()->peran === 'admin')
                     {{-- Dashboard tetap memakai halaman yang dikerjakan Darryl --}}
@@ -287,8 +297,14 @@
                     <a href="{{ route('admin.reports.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'active' : '' }}">
                         📊 Laporan
                     </a>
+                    <a href="{{ route('admin.operators.index') }}" class="{{ request()->routeIs('admin.operators.*') ? 'active' : '' }}">
+                        👥 Operator
+                    </a>
                     <a href="{{ route('notifications.index') }}" class="{{ request()->routeIs('notifications.*') ? 'active' : '' }}">
                         🔔 Notifikasi
+                        @if($unreadNotifCount > 0)
+                            <span class="nav-badge-count">{{ $unreadNotifCount }}</span>
+                        @endif
                     </a>
                 @elseif(auth()->user()->peran === 'operator')
                     <a href="{{ route('operator.dashboard') }}" class="{{ request()->routeIs('operator.dashboard') ? 'active' : '' }}">
@@ -297,12 +313,23 @@
                     <a href="{{ route('operator.stations.index') }}" class="{{ request()->routeIs('operator.stations.*') ? 'active' : '' }}">
                         ⚡ Kelola SPKLU
                     </a>
+                    <a href="{{ route('notifications.index') }}" class="{{ request()->routeIs('notifications.*') ? 'active' : '' }}">
+                        🔔 Notifikasi
+                        @if($unreadNotifCount > 0)
+                            <span class="nav-badge-count">{{ $unreadNotifCount }}</span>
+                        @endif
+                    </a>
                 @else
                     {{-- Menu user biasa (Driver) --}}
                     <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">🏠 Beranda</a>
                     <a href="{{ route('locations.index') }}" class="{{ request()->routeIs('locations.*') ? 'active' : '' }}">🗺️ SPKLU</a>
                     <a href="{{ route('charging.history') }}" class="{{ request()->routeIs('charging.history') ? 'active' : '' }}">⚡ Riwayat</a>
-                    <a href="{{ route('notifications.index') }}" class="{{ request()->routeIs('notifications.*') ? 'active' : '' }}">🔔 Notifikasi</a>
+                    <a href="{{ route('notifications.index') }}" class="{{ request()->routeIs('notifications.*') ? 'active' : '' }}">
+                        🔔 Notifikasi
+                        @if($unreadNotifCount > 0)
+                            <span class="nav-badge-count">{{ $unreadNotifCount }}</span>
+                        @endif
+                    </a>
                     <a href="{{ url('/profile') }}" class="{{ request()->is('profile*') ? 'active' : '' }}">👤 Profil</a>
                 @endif
 

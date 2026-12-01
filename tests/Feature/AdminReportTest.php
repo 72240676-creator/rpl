@@ -47,6 +47,67 @@ class AdminReportTest extends TestCase
             ->assertViewHas('transactions', fn ($transactions) => $transactions->count() === 11);
     }
 
+    public function test_admin_can_export_csv_and_print_report(): void
+    {
+        $admin = User::create([
+            'nama' => 'Admin Export',
+            'email' => 'admin-export@example.com',
+            'password' => Hash::make('password123'),
+            'peran' => 'admin',
+            'status_akun' => 'aktif',
+        ]);
+
+        Transaction::create([
+            'id_user' => $admin->id_user,
+            'invoice_number' => 'TOPUP-EXP-01',
+            'payment_method' => 'e-wallet',
+            'amount' => 50000,
+            'type' => 'topup',
+            'description' => 'Penambahan saldo dompet.',
+            'status' => 'paid',
+        ]);
+
+        // Test Export Excel (.xlsx)
+        $resExcel = $this->actingAs($admin)->get(route('admin.reports.export.excel'));
+        $resExcel->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $resExcel->headers->get('Content-Type')
+        );
+        $this->assertStringContainsString('.xlsx', $resExcel->headers->get('Content-Disposition'));
+
+        $xlsxFile = $resExcel->getFile()->getPathname();
+        $rawBytes = file_get_contents($xlsxFile);
+        $this->assertTrue(str_starts_with($rawBytes, "PK\x03\x04"), 'XLSX file must start with ZIP magic bytes PK\\x03\\x04');
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($xlsxFile) === true);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $xmlContent = $zip->getFromIndex($i);
+            $dom = new \DOMDocument();
+            $this->assertTrue($dom->loadXML($xmlContent), 'Invalid XML entry: ' . $zip->getNameIndex($i));
+        }
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        $this->assertIsString($sheetXml);
+        $this->assertStringContainsString('LAPORAN TRANSAKSI', $sheetXml);
+        $this->assertStringContainsString('TOPUP-000001', $sheetXml);
+        $this->assertStringContainsString('autoFilter', $sheetXml);
+        $this->assertStringContainsString('SUM(', $sheetXml);
+
+        // Test Export CSV
+        $resCsv = $this->actingAs($admin)->get(route('admin.reports.export.csv'));
+        $resCsv->assertOk();
+        $this->assertStringContainsString('text/csv', $resCsv->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment;', $resCsv->headers->get('Content-Disposition'));
+
+        // Test Print View
+        $resPrint = $this->actingAs($admin)->get(route('admin.reports.print'));
+        $resPrint->assertOk()
+            ->assertSee('LAPORAN KEUANGAN', false)
+            ->assertSee('TOPUP-000001');
+    }
+
     public function test_admin_can_view_transaction_and_revenue_reports(): void
     {
         $admin = User::create([

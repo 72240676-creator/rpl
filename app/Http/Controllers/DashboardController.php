@@ -63,11 +63,18 @@ class DashboardController extends Controller
             ->latest('start_time')
             ->first();
 
+        $pendingPaymentSessions = ChargingSession::where('user_id', $user->id_user)
+            ->where('status', 'completed')
+            ->whereDoesntHave('transactions', fn ($query) => $query->where('status', 'success'))
+            ->latest('end_time')
+            ->get();
+
         return view('dashboard', compact(
             'dashboardLocations',
             'vehicles',
             'vehicle',
             'ongoingSession',
+            'pendingPaymentSessions',
             'reportLocations'
         ));
     }

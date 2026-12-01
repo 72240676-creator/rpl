@@ -395,6 +395,40 @@
     </section>
 
     <div class="dashboard-body">
+        @if (isset($pendingPaymentSessions) && $pendingPaymentSessions->isNotEmpty())
+            @php
+                $latestPending = $pendingPaymentSessions->first();
+                $pendingCount = $pendingPaymentSessions->count();
+                $pendingReserved = (float) ($latestPending->reserved_amount ?? 0);
+                $pendingCost = (float) ($latestPending->total_cost ?? 0);
+                $pendingRefund = max(0, $pendingReserved - $pendingCost);
+            @endphp
+            <section class="pending-payment-banner" role="alert" style="background: #fffbeb; border: 1px solid #fcd34d; border-left: 5px solid #d97706; border-radius: 16px; padding: 18px 22px; margin-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; box-shadow: 0 6px 18px rgba(217, 119, 6, 0.08);">
+                <div style="flex: 1 1 320px;">
+                    <div style="font-size: 14px; font-weight: 750; color: #92400e; margin-bottom: 4px;">
+                        ⏳ Anda memiliki {{ $pendingCount }} sesi pengisian yang menunggu penyelesaian pembayaran
+                    </div>
+                    <p style="margin: 0; font-size: 13px; color: #b45309; line-height: 1.5;">
+                        @if ($pendingReserved > 0)
+                            Sesi #{{ $latestPending->id }} (tagihan <strong>Rp {{ number_format($pendingCost, 0, ',', '.') }}</strong>) masih menahan saldo reservasi <strong>Rp {{ number_format($pendingReserved, 0, ',', '.') }}</strong>. Selesaikan sekarang agar sisa saldo <strong>Rp {{ number_format($pendingRefund, 0, ',', '.') }}</strong> otomatis kembali.
+                        @else
+                            Sesi #{{ $latestPending->id }} (tagihan <strong>Rp {{ number_format($pendingCost, 0, ',', '.') }}</strong>) belum diselesaikan pembayarannya.
+                        @endif
+                    </p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <a href="{{ route('charging.payment.view', $latestPending->id) }}" style="display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 10px; background: linear-gradient(135deg, #d97706 0%, #ea580c 100%); color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 4px 12px rgba(217, 119, 6, 0.24);">
+                        💳 Selesaikan Sekarang →
+                    </a>
+                    @if ($pendingCount > 1)
+                        <a href="{{ route('charging.history', ['status' => 'pending']) }}" style="font-size: 12px; font-weight: 700; color: #92400e; text-decoration: underline;">
+                            Lihat semua ({{ $pendingCount }})
+                        </a>
+                    @endif
+                </div>
+            </section>
+        @endif
+
         <section class="dashboard-hero" aria-labelledby="dashboardHeroTitle">
             <div class="hero-copy">
                 <p class="hero-eyebrow">EV Charge · Pengisian daya</p>
