@@ -131,8 +131,9 @@
     @endif
 
     @php
-        // Pembacaan poin yang fleksibel (poin atau points)
-        $userPoin = (int) (Auth::user()->poin ?? Auth::user()->points ?? 0);
+        // Pembacaan poin yang fleksibel (poin atau points) dari data user terbaru
+        $activeUser = $user ?? Auth::user();
+        $userPoin = (int) ($activeUser->poin ?? $activeUser->points ?? 0);
     @endphp
 
     <!-- Hero Card Poin -->

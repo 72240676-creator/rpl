@@ -11,6 +11,17 @@
         <div style="background: #d1fae5; color: #065f46; padding: 15px; border-radius: 8px; font-size: 14px; border: 1px solid #a7f3d0;">{{ session('success') }}</div>
     @endif
 
+    @if($errors->any())
+        <div style="background: #fef2f2; color: #991b1b; padding: 14px 16px; border-radius: 10px; font-size: 13.5px; border: 1px solid #fecaca;">
+            <strong>⚠️ Gagal menyimpan data:</strong>
+            <ul style="margin: 6px 0 0; padding-left: 18px;">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <!-- Bagian 1: Informasi Profil & Mode Edit Interaktif -->
     <div style="background: #ffffff; border-radius: 16px; padding: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); border: 1px solid #f1f5f9;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; margin-bottom: 20px;">
@@ -40,6 +51,9 @@
                 <div class="input-group" style="margin-bottom: 15px;">
                     <label style="display: block; font-size: 13px; font-weight: 600; color: #64748b; margin-bottom: 5px;">Nama Lengkap</label>
                     <input type="text" name="nama" value="{{ old('nama', $user->nama) }}" required style="width: 100%; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; color: #1e293b; font-size: 14px;">
+                    @error('nama')
+                        <small style="color: #dc2626; font-size: 12px; margin-top: 4px; display: block; font-weight: 600;">{{ $message }}</small>
+                    @enderror
                 </div>
 
                 <div class="input-group" style="margin-bottom: 15px;">
@@ -49,7 +63,11 @@
 
                 <div class="input-group" style="margin-bottom: 15px;">
                     <label style="display: block; font-size: 13px; font-weight: 600; color: #64748b; margin-bottom: 5px;">Nomor Telepon</label>
-                    <input type="text" name="nomor_telepon" value="{{ old('nomor_telepon', $user->nomor_telepon) }}" required style="width: 100%; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; color: #1e293b; font-size: 14px;">
+                    <input type="text" name="nomor_telepon" id="profile_nomor_telepon" value="{{ old('nomor_telepon', $user->nomor_telepon) }}" placeholder="Contoh: 081234567890" required oninput="validatePhoneInput(this, 'profile_phone_warning')" onblur="validatePhoneInput(this, 'profile_phone_warning', true)" style="width: 100%; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; color: #1e293b; font-size: 14px;">
+                    <small id="profile_phone_warning" style="color: #dc2626; font-size: 12px; margin-top: 4px; display: none; font-weight: 600;"></small>
+                    @error('nomor_telepon')
+                        <small style="color: #dc2626; font-size: 12px; margin-top: 4px; display: block; font-weight: 600;">{{ $message }}</small>
+                    @enderror
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; border-top: 1px dashed #e2e8f0; padding-top: 20px;">
@@ -159,7 +177,25 @@
 
             <div class="input-group" style="margin-top: 15px;">
                 <label>Nomor Polisi (Contoh: AB 1234 CD)</label>
-                <input type="text" name="nomor_polisi" placeholder="Masukkan nomor polisi" required>
+                <input
+                    type="text"
+                    name="nomor_polisi"
+                    id="add_nomor_polisi"
+                    data-warning-target="add_plate_warning"
+                    value="{{ old('nomor_polisi') }}"
+                    placeholder="Contoh: AB 1234 CD"
+                    maxlength="12"
+                    pattern="[A-Za-z]{1,2} [0-9]{1,4}( [A-Za-z]{1,3})?"
+                    oninput="formatPlateInput(this)"
+                    onblur="normalizePlateOnBlur(this)"
+                    oninvalid="this.setCustomValidity('Format nomor polisi harus: 1–2 huruf, spasi, 1–4 angka, opsional spasi & 1–3 huruf seri (contoh: AB 1234 CD).')"
+                    style="text-transform: uppercase;"
+                    required
+                >
+                <small id="add_plate_warning" style="color: #dc2626; font-size: 12px; margin-top: 4px; display: none; font-weight: 600;"></small>
+                @error('nomor_polisi')
+                    <small style="color: #dc2626; font-size: 12px; margin-top: 4px; display: block; font-weight: 600;">{{ $message }}</small>
+                @enderror
             </div>
 
             <div class="input-group" style="margin-top: 15px;">
@@ -209,7 +245,21 @@
 
             <div style="margin-bottom: 14px;">
                 <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">Nomor Polisi</label>
-                <input type="text" id="edit_nomor_polisi" name="nomor_polisi" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; box-sizing: border-box;">
+                <input
+                    type="text"
+                    id="edit_nomor_polisi"
+                    name="nomor_polisi"
+                    data-warning-target="edit_plate_warning"
+                    placeholder="Contoh: AB 1234 CD"
+                    maxlength="12"
+                    pattern="[A-Za-z]{1,2} [0-9]{1,4}( [A-Za-z]{1,3})?"
+                    oninput="formatPlateInput(this)"
+                    onblur="normalizePlateOnBlur(this)"
+                    oninvalid="this.setCustomValidity('Format nomor polisi harus: 1–2 huruf, spasi, 1–4 angka, opsional spasi & 1–3 huruf seri (contoh: AB 1234 CD).')"
+                    required
+                    style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; box-sizing: border-box; text-transform: uppercase;"
+                >
+                <small id="edit_plate_warning" style="color: #dc2626; font-size: 12px; margin-top: 4px; display: none; font-weight: 600;"></small>
             </div>
 
             <div style="margin-bottom: 14px;">
@@ -237,6 +287,71 @@
 
 <!-- Script Interaktif untuk Toggle Mode Edit Profil & Modal Kendaraan -->
 <script>
+    const PLATE_WARNING_MSG = 'Format nomor polisi salah. Gunakan 1–2 huruf, spasi, 1–4 angka, opsional spasi & 1–3 huruf (contoh: AB 1234 CD).';
+    const PLATE_FULL_REGEX = /^[A-Z]{1,2} (?:[1-9][0-9]{0,3}|[0-9]{1,3}[1-9])(?: [A-Z]{1,3})?$/;
+    const PLATE_TYPING_REGEX = /^[A-Z]{0,2}(?: [0-9]{0,4}(?: [A-Z]{0,3})?)?$/;
+
+    function setFieldWarning(input, warningId, message) {
+        const warningEl = warningId ? document.getElementById(warningId) : null;
+        if (!warningEl) return;
+
+        if (message) {
+            warningEl.textContent = message;
+            warningEl.style.display = 'block';
+            input.style.borderColor = '#dc2626';
+        } else {
+            warningEl.textContent = '';
+            warningEl.style.display = 'none';
+            input.style.borderColor = '#cbd5e1';
+        }
+    }
+
+    function updatePlateWarning(input, strict) {
+        const warningId = input.dataset.warningTarget;
+        const val = input.value.trim().toUpperCase();
+
+        if (!val) {
+            setFieldWarning(input, warningId, '');
+            return;
+        }
+
+        const isValid = strict
+            ? PLATE_FULL_REGEX.test(val)
+            : (PLATE_TYPING_REGEX.test(val) && !/^[A-Z]{1,2} 0000/.test(val));
+
+        setFieldWarning(input, warningId, isValid ? '' : PLATE_WARNING_MSG);
+    }
+
+    function formatPlateInput(input) {
+        input.setCustomValidity('');
+        input.value = input.value
+            .toUpperCase()
+            .replace(/[^A-Z0-9 ]/g, '')
+            .replace(/\s{2,}/g, ' ');
+        updatePlateWarning(input, false);
+    }
+
+    function normalizePlateOnBlur(input) {
+        input.value = input.value.trim().toUpperCase().replace(/\s+/g, ' ');
+        updatePlateWarning(input, true);
+    }
+
+    function validatePhoneInput(input, warningId, strict = false) {
+        const cleaned = input.value.replace(/[\s\-]+/g, '');
+        if (!cleaned) {
+            setFieldWarning(input, warningId, '');
+            return;
+        }
+        const isPartialOk = /^(?:0|08|\+?6|\+?62|\+?628)[0-9]*$/.test(cleaned) && cleaned.length <= 15;
+        const isFullOk = /^(?:08|\+?628)[0-9]{8,12}$/.test(cleaned);
+        const showError = strict ? !isFullOk : !isPartialOk;
+        setFieldWarning(
+            input,
+            warningId,
+            showError ? 'Nomor telepon tidak valid. Gunakan 10–15 angka diawali 08 atau +628 (contoh: 081234567890).' : ''
+        );
+    }
+
     function toggleEditMode() {
         const viewMode = document.getElementById('profile-view-mode');
         const editMode = document.getElementById('profile-edit-mode');
@@ -263,10 +378,12 @@
         form.action = `/profile/vehicle/${data.id}`;
         document.getElementById('edit_merek').value = data.merek || '';
         document.getElementById('edit_model').value = data.model || '';
-        document.getElementById('edit_nomor_polisi').value = data.nomor_polisi || '';
+        const editPlate = document.getElementById('edit_nomor_polisi');
+        editPlate.value = data.nomor_polisi || '';
+        setFieldWarning(editPlate, 'edit_plate_warning', '');
         document.getElementById('edit_tipe_konektor').value = data.tipe_konektor || 'Type 2 (AC)';
         document.getElementById('edit_battery_capacity_kwh').value = data.battery_capacity_kwh || 50;
-        
+
         modal.style.display = 'flex';
     }
 
@@ -281,5 +398,14 @@
             closeEditVehicleModal();
         }
     });
+
+    @if ($errors->hasAny(['nama', 'nomor_telepon', 'password']))
+        document.addEventListener('DOMContentLoaded', function () {
+            const viewMode = document.getElementById('profile-view-mode');
+            if (viewMode && viewMode.style.display !== 'none') {
+                toggleEditMode();
+            }
+        });
+    @endif
 </script>
 @endsection

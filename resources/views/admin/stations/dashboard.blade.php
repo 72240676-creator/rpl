@@ -936,6 +936,28 @@
                         {{ $report->created_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '-' }}
                     </div>
 
+                    <div class="inspection-report-actions" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                        <form action="{{ route('admin.reports.users.status.update', $report->id_laporan) }}" method="POST" style="display:inline-flex;gap:8px;align-items:center;margin:0;">
+                            @csrf
+                            @method('PUT')
+                            <select name="status" aria-label="Ubah status laporan {{ $report->jenis_masalah }}" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;color:#334155;background:#fff;">
+                                <option value="menunggu" {{ $reportStatus === 'menunggu' ? 'selected' : '' }}>Menunggu</option>
+                                <option value="diproses" {{ $reportStatus === 'diproses' ? 'selected' : '' }}>Diproses</option>
+                                <option value="selesai" {{ $reportStatus === 'selesai' ? 'selected' : '' }}>Selesai</option>
+                            </select>
+                            <button class="inspection-report-button" type="submit">Simpan status</button>
+                        </form>
+
+                        @if ($reportStatus !== 'selesai')
+                            <form action="{{ route('admin.reports.users.status.update', $report->id_laporan) }}" method="POST" style="margin:0;">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="status" value="selesai">
+                                <button class="inspection-report-button resolve" type="submit">Tandai selesai</button>
+                            </form>
+                        @endif
+                    </div>
+
                 </article>
 
             @empty

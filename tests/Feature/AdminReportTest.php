@@ -253,4 +253,149 @@ class AdminReportTest extends TestCase
         $response->assertSee('15.50 kWh');
         $response->assertSee('38.750');
     }
+
+    public function test_admin_report_and_excel_show_kept_amount_type_and_active_hold_summary(): void
+    {
+        $admin = User::create([
+            'nama' => 'Admin Audit',
+            'email' => 'admin-hold-audit@example.com',
+            'password' => Hash::make('password123'),
+            'peran' => 'admin',
+            'status_akun' => 'aktif',
+        ]);
+
+        $driver = User::create([
+            'nama' => 'Pengemudi Prepaid',
+            'email' => 'driver-hold-audit@example.com',
+            'password' => Hash::make('password123'),
+            'peran' => 'pengemudi',
+            'status_akun' => 'aktif',
+        ]);
+
+        $vehicle = Vehicle::create([
+            'id_user' => $driver->id_user,
+            'merek' => 'BYD',
+            'model' => 'Seal',
+            'nomor_polisi' => 'AB 2026 EV',
+            'tipe_konektor' => 'CCS2',
+        ]);
+
+        $location = Location::create([
+            'nama_lokasi' => 'SPKLU UGM Audit',
+            'alamat' => 'Bulaksumur',
+            'latitude' => -7.77,
+            'longitude' => 110.37,
+            'status' => 'aktif',
+        ]);
+
+        $charger = Charger::create([
+            'id_location' => $location->id_location,
+            'device_number' => 'UGM-01',
+            'connector_type' => 'CCS2',
+            'max_power_kw' => 50,
+            'price_per_kwh' => 2500,
+            'status' => 'tersedia',
+        ]);
+
+        // Sesi 1: sudah dibayar (keep 50.000, bayar 173, refund 49.827)
+        $paidSession = ChargingSession::create([
+            'user_id' => $driver->id_user,
+            'charger_id' => $charger->id_charger,
+            'vehicle_id' => $vehicle->id_vehicle,
+            'start_time' => Carbon::now()->subMinutes(10),
+            'end_time' => Carbon::now()->subMinutes(5),
+            'energy_consumed_kwh' => 0.069,
+            'reserved_amount' => 50000,
+            'total_cost' => 173,
+            'status' => 'paid',
+        ]);
+
+        Transaction::create([
+            'id_user' => $driver->id_user,
+            'session_id' => $paidSession->id,
+            'invoice_number' => 'INV-' . $paidSession->id . '-20261202',
+            'payment_method' => 'e-wallet',
+            'amount' => 173,
+            'type' => 'payment',
+            'status' => 'success',
+            'paid_at' => Carbon::now()->subMinutes(4),
+        ]);
+
+        Transaction::create([
+            'id_user' => $driver->id_user,
+            'session_id' => $paidSession->id,
+            'invoice_number' => 'REFUND-' . $paidSession->id,
+            'payment_method' => 'e-wallet',
+            'amount' => 49827,
+            'type' => 'refund',
+            'status' => 'success',
+            'paid_at' => Carbon::now()->subMinutes(4),
+        ]);
+
+        // Sesi 2: masih berlangsung / belum selesai bayar (HOLD-X, 75.000 pending)
+        $holdSession = ChargingSession::create([
+            'user_id' => $driver->id_user,
+            'charger_id' => $charger->id_charger,
+            'vehicle_id' => $vehicle->id_vehicle,
+            'start_time' => Carbon::now()->subMinutes(2),
+            'energy_consumed_kwh' => 0,
+            'reserved_amount' => 75000,
+            'total_cost' => 0,
+            'status' => 'ongoing',
+        ]);
+
+        Transaction::create([
+            'id_user' => $driver->id_user,
+            'session_id' => $holdSession->id,
+            'invoice_number' => 'HOLD-' . $holdSession->id,
+            'payment_method' => 'e-wallet',
+            'amount' => 75000,
+            'type' => 'payment',
+            'description' => 'Reservasi dana untuk sesi pengisian.',
+            'status' => 'pending',
+        ]);
+
+        // 1. Cek tampilan web
+        $response = $this->actingAs($admin)->get(route('admin.reports.index'));
+        $response->assertOk()
+            ->assertViewHas('totalPendapatan', 173.0)
+            ->assertViewHas('totalDanaDitahan', 75000.0)
+            ->assertViewHas('jumlahDanaDitahan', 1)
+            ->assertSee('Dana Sedang Ditahan (Hold)')
+            ->assertSee('Rp 75.000')
+            ->assertSee('1 sesi menunggu penyelesaian')
+            ->assertSee('Dana Ditahan (Keep)')
+            ->assertSee('DANA DITAHAN')
+            ->assertSee('PEMBAYARAN')
+            ->assertSee('REFUND')
+            ->assertSee('Rp 50.000')
+            ->assertSee('Rp 173')
+            ->assertSee('Rp 49.827');
+
+        // 2. Cek Ekspor Excel
+        $resExcel = $this->actingAs($admin)->get(route('admin.reports.export.excel'));
+        $resExcel->assertOk();
+
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($resExcel->getFile()->getPathname()) === true);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $dom = new \DOMDocument();
+            $this->assertTrue($dom->loadXML($zip->getFromIndex($i)), 'Invalid XML: ' . $zip->getNameIndex($i));
+        }
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        $this->assertStringContainsString('Dana Ditahan (Hold)', $sheetXml);
+        $this->assertStringContainsString('Dana Ditahan / Keep (Rp)', $sheetXml);
+        $this->assertStringContainsString('DANA DITAHAN', $sheetXml);
+        $this->assertStringContainsString('<v>50000</v>', $sheetXml);
+        $this->assertStringContainsString('<v>75000</v>', $sheetXml);
+
+        // 3. Cek Cetak Rekap
+        $this->actingAs($admin)->get(route('admin.reports.print'))
+            ->assertOk()
+            ->assertSee('Dana Sedang Ditahan (Hold)')
+            ->assertSee('Dana Ditahan (Keep)')
+            ->assertSee('Rp 50.000');
+    }
 }

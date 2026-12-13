@@ -328,6 +328,10 @@ Route::middleware('auth')->group(function () {
                 [AdminDashboardController::class, 'updateInspection'])
                 ->name('chargers.inspection.update');
 
+            Route::put('/reports/users/{id_laporan}/status',
+                [AdminDashboardController::class, 'updateForwardedReportStatus'])
+                ->name('reports.users.status.update');
+
 
             // Laporan Transaksi & Pendapatan
             Route::get('/reports', [ReportController::class, 'index'])

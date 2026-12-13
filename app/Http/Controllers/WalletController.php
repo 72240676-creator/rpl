@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -67,6 +68,14 @@ class WalletController extends Controller
 
             return true;
         });
+
+        if ($created) {
+            Notification::sendToUser(
+                (int) $userId,
+                'Top-Up Saldo Berhasil',
+                'Penambahan saldo Rp ' . number_format($amount, 0, ',', '.') . ' via E-Wallet berhasil.'
+            );
+        }
 
         return redirect()
             ->route('topup.index')

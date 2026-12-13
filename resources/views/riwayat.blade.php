@@ -362,11 +362,11 @@
     {{-- Judul Halaman --}}
     <header class="history-header">
         <h1>Riwayat Charging</h1>
-        <p>Lihat detail pemakaian energi dan biaya untuk setiap sesi pengisian kendaraan Anda.</p>
+        <p>Lihat detail pemakaian energi, pembayaran sesi, top-up, refund, dan penukaran poin kendaraan Anda.</p>
     </header>
 
     {{-- Tab Filter Status --}}
-    @if (($totalCount ?? 0) > 0)
+    @if (($totalCount ?? 0) > 0 || ($financialCount ?? 0) > 0)
         <nav class="history-filter-tabs" aria-label="Filter status riwayat charging">
             <a href="{{ route('charging.history') }}"
                class="history-filter-tab {{ ($activeFilter ?? 'all') === 'all' ? 'active' : '' }}">
@@ -383,9 +383,70 @@
                 Lunas
                 <span class="filter-tab-badge">{{ $paidCount ?? 0 }}</span>
             </a>
+            <a href="{{ route('charging.history', ['status' => 'transaksi']) }}"
+               class="history-filter-tab {{ ($activeFilter ?? 'all') === 'transaksi' ? 'active' : '' }}">
+                Mutasi Keuangan
+                <span class="filter-tab-badge">{{ $financialCount ?? 0 }}</span>
+            </a>
         </nav>
     @endif
 
+    @if (($activeFilter ?? 'all') === 'transaksi')
+        @forelse ($financialTransactions ?? collect() as $trx)
+            @php
+                $category = $trx->reportCategory();
+                $trxTime = ($trx->paid_at ?? $trx->created_at)?->copy()->timezone('Asia/Jakarta');
+                $isCredit = in_array($category, ['topup', 'refund', 'reward'], true);
+                $typeColor = match ($category) {
+                    'topup' => '#0284c7',
+                    'refund' => '#16a34a',
+                    'reward' => '#7c3aed',
+                    'hold' => '#b45309',
+                    default => '#0f172a',
+                };
+                $lokasi = $trx->chargingSession?->charger?->location?->nama_lokasi
+                    ?? ($category === 'topup' ? 'Top-Up E-Wallet' : ($category === 'reward' ? 'Penukaran Poin Reward' : 'Dompet EV Charge'));
+            @endphp
+            <article class="history-card">
+                <header class="history-card-header">
+                    <div class="session-title-wrap">
+                        <span class="session-bolt-icon" aria-hidden="true">{{ $isCredit ? '💰' : ($category === 'hold' ? '⏳' : '💳') }}</span>
+                        <div>
+                            <h2 style="color: {{ $typeColor }};">{{ $trx->reportTypeLabel() }} · {{ $trx->displayInvoiceNumber() }}</h2>
+                            <div class="session-date-text">
+                                {{ $trxTime?->translatedFormat('d F Y, H:i') ?? '-' }}
+                            </div>
+                        </div>
+                    </div>
+                    <span class="status-badge-pill {{ strtolower((string) $trx->status) === 'pending' ? 'unpaid' : '' }}">
+                        {{ strtoupper($trx->status) }}
+                    </span>
+                </header>
+
+                <div class="history-card-body">
+                    <div class="station-location-block">
+                        <span>{{ $lokasi }}</span>
+                        <small>{{ $trx->description ?? ucfirst($trx->payment_method ?? 'e-wallet') }}</small>
+                    </div>
+                    <div class="history-cost-banner">
+                        <div>
+                            <div class="cost-banner-label">{{ $category === 'hold' ? 'Dana ditahan' : ($isCredit ? 'Dana masuk' : 'Dana keluar') }}</div>
+                            <div class="cost-banner-amount">{{ $isCredit ? '+' : '' }} Rp {{ number_format((float) $trx->amount, 0, ',', '.') }}</div>
+                        </div>
+                        @if ($trx->chargingSession && $trx->chargingSession->status === 'paid')
+                            <a class="invoice-action-link" href="{{ route('charging.invoice', $trx->chargingSession->id) }}" style="color:#ffffff;">Lihat invoice →</a>
+                        @endif
+                    </div>
+                </div>
+            </article>
+        @empty
+            <section class="empty-state-box">
+                <div class="empty-state-icon" aria-hidden="true">💳</div>
+                <h2>Belum Ada Mutasi Keuangan</h2>
+                <p>Catatan top-up saldo, penahanan dana, pembayaran charging, refund, dan tukar poin akan tampil di sini.</p>
+            </section>
+        @endforelse
+    @else
     @forelse ($histories as $history)
         @php
             $transaction = $history->transactions->first();
@@ -410,7 +471,7 @@
                 <div class="session-title-wrap">
                     <span class="session-bolt-icon" aria-hidden="true">⚡</span>
                     <div>
-                        <h2>Sesi Charging #{{ $history->id }}</h2>
+                        <h2>Sesi Charging #{{ $history->user_sequence_number }}</h2>
                         <div class="session-date-text">
                             {{ $startTimeWib?->translatedFormat('d F Y, H:i') ?? 'Waktu tidak tersedia' }}
                         </div>
@@ -533,5 +594,6 @@
             @endif
         </section>
     @endforelse
+    @endif
 </div>
 @endsection

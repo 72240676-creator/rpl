@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\User;
 
@@ -17,8 +19,8 @@ class PointController extends Controller
      */
     public function index()
     {
-        /** @var User $user */
-        $user = Auth::user();
+        /** @var User|null $user */
+        $user = Auth::id() ? (User::find(Auth::id()) ?? Auth::user()) : Auth::user();
         return view('points.index', compact('user'));
     }
 
@@ -36,44 +38,67 @@ class PointController extends Controller
         ]);
 
         $pointsToRedeem = (int) $request->points;
+        $userId = Auth::id();
 
-        // 2. Ambil data User terbaru dari Database
-        /** @var User $user */
-        $user = User::find(Auth::id());
-
-        if (!$user) {
+        if (!$userId) {
             return redirect()->back()->with('error', 'Pengguna tidak ditemukan.');
         }
 
-        // 3. Deteksi otomatis nama kolom poin di database ('poin' atau 'points')
+        // 2. Deteksi otomatis nama kolom poin di database ('poin' atau 'points')
         $pointColumn = Schema::hasColumn('users', 'poin') ? 'poin' : 'points';
-        $currentPoints = (int) ($user->{$pointColumn} ?? 0);
 
-        // 4. Periksa kecukupan poin
-        if ($currentPoints < $pointsToRedeem) {
-            return redirect()->back()->with('error', "Poin tidak cukup. Poin Anda: {$currentPoints}, Dibutuhkan: {$pointsToRedeem}");
-        }
-
-        // 5. Hitung saldo baru (1 Poin = Rp 1.000)
+        // 3. Hitung saldo baru (1 Poin = Rp 1.000)
         $saldoAdded = $pointsToRedeem * 1000;
 
-        // 6. Potong poin, tambah saldo, dan catat transaksi finansial secara atomik
-        DB::transaction(function () use ($user, $pointColumn, $currentPoints, $pointsToRedeem, $saldoAdded) {
-            $user->{$pointColumn} = $currentPoints - $pointsToRedeem;
-            $user->increment('saldo', $saldoAdded);
+        // 4. Potong poin, tambah saldo, dan catat transaksi finansial secara atomik dengan row lock
+        try {
+            $updatedUser = DB::transaction(function () use ($userId, $pointColumn, $pointsToRedeem, $saldoAdded) {
+                $lockedUser = User::whereKey($userId)->lockForUpdate()->first();
 
-            Transaction::create([
-                'id_user' => $user->id_user ?? $user->id,
-                'session_id' => null,
-                'invoice_number' => 'REWARD-' . now()->format('YmdHis') . '-' . strtoupper(Str::random(4)),
-                'payment_method' => 'e-wallet',
-                'amount' => $saldoAdded,
-                'type' => 'reward',
-                'description' => "Penukaran {$pointsToRedeem} Poin Reward menjadi saldo dompet.",
-                'status' => 'success',
-                'paid_at' => now(),
-            ]);
-        });
+                if (!$lockedUser) {
+                    throw ValidationException::withMessages([
+                        'points' => 'Pengguna tidak ditemukan.',
+                    ]);
+                }
+
+                $currentPoints = (int) ($lockedUser->{$pointColumn} ?? 0);
+
+                if ($currentPoints < $pointsToRedeem) {
+                    throw ValidationException::withMessages([
+                        'points' => "Poin tidak cukup. Poin Anda: {$currentPoints}, Dibutuhkan: {$pointsToRedeem}",
+                    ]);
+                }
+
+                $lockedUser->{$pointColumn} = $currentPoints - $pointsToRedeem;
+                $lockedUser->saldo = (float) ($lockedUser->saldo ?? 0) + $saldoAdded;
+                $lockedUser->save();
+
+                Transaction::create([
+                    'id_user' => $lockedUser->id_user ?? $lockedUser->id,
+                    'session_id' => null,
+                    'invoice_number' => 'REWARD-' . now()->format('YmdHis') . '-' . strtoupper(Str::random(4)),
+                    'payment_method' => 'e-wallet',
+                    'amount' => $saldoAdded,
+                    'type' => 'reward',
+                    'description' => "Penukaran {$pointsToRedeem} Poin Reward menjadi saldo dompet.",
+                    'status' => 'success',
+                    'paid_at' => now(),
+                ]);
+
+                Notification::sendToUser(
+                    (int) ($lockedUser->id_user ?? $lockedUser->id),
+                    'Penukaran Poin Berhasil',
+                    "Anda menukarkan {$pointsToRedeem} poin menjadi saldo e-wallet Rp " . number_format($saldoAdded, 0, ',', '.') . '.'
+                );
+
+                return $lockedUser;
+            });
+        } catch (ValidationException $e) {
+            $firstError = collect($e->errors())->flatten()->first() ?? 'Penukaran poin gagal.';
+            return redirect()->back()->with('error', $firstError);
+        }
+
+        Auth::setUser($updatedUser->fresh() ?? $updatedUser);
 
         return redirect()->back()->with('success', "Berhasil menukarkan {$pointsToRedeem} Poin menjadi Saldo Rp " . number_format($saldoAdded, 0, ',', '.') . "!");
     }

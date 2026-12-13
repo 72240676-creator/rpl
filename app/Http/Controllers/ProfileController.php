@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 use Illuminate\Http\Request;
+use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -19,21 +20,15 @@ class ProfileController extends Controller
 
     public function storeVehicle(Request $request)
     {
-        $request->validate([
-            'merek' => 'required|string|max:50',
-            'model' => 'required|string|max:50',
-            'nomor_polisi' => 'required|string|max:15',
-            'tipe_konektor' => 'required|string',
-            'battery_capacity_kwh' => 'nullable|numeric|min:5|max:250',
-        ]);
+        $validated = $this->validateVehicleData($request);
 
         Vehicle::create([
             'id_user' => Auth::user()->id_user,
-            'merek' => $request->merek,
-            'model' => $request->model,
-            'nomor_polisi' => strtoupper($request->nomor_polisi),
-            'tipe_konektor' => $request->tipe_konektor,
-            'battery_capacity_kwh' => $request->filled('battery_capacity_kwh') ? (float) $request->battery_capacity_kwh : 50.0,
+            'merek' => $validated['merek'],
+            'model' => $validated['model'],
+            'nomor_polisi' => $validated['nomor_polisi'],
+            'tipe_konektor' => $validated['tipe_konektor'],
+            'battery_capacity_kwh' => !empty($validated['battery_capacity_kwh']) ? (float) $validated['battery_capacity_kwh'] : 50.0,
             'current_battery_soc' => 25,
         ]);
 
@@ -47,23 +42,51 @@ class ProfileController extends Controller
             abort(403, 'Anda tidak memiliki hak untuk memperbarui kendaraan ini.');
         }
 
-        $validated = $request->validate([
-            'merek' => 'required|string|max:50',
-            'model' => 'required|string|max:50',
-            'nomor_polisi' => 'required|string|max:15',
-            'tipe_konektor' => 'required|string',
-            'battery_capacity_kwh' => 'nullable|numeric|min:5|max:250',
-        ]);
+        $validated = $this->validateVehicleData($request);
 
         $vehicle->update([
             'merek' => $validated['merek'],
             'model' => $validated['model'],
-            'nomor_polisi' => strtoupper($validated['nomor_polisi']),
+            'nomor_polisi' => $validated['nomor_polisi'],
             'tipe_konektor' => $validated['tipe_konektor'],
             'battery_capacity_kwh' => !empty($validated['battery_capacity_kwh']) ? (float) $validated['battery_capacity_kwh'] : 50.0,
         ]);
 
         return back()->with('success', 'Data kendaraan ' . $vehicle->nomor_polisi . ' berhasil diperbarui!');
+    }
+
+    /**
+     * Validasi dan normalisasi data kendaraan termasuk format resmi nomor polisi (TNKB Indonesia).
+     */
+    private function validateVehicleData(Request $request): array
+    {
+        $normalizedPlate = preg_replace('/\s+/', ' ', trim(strtoupper((string) $request->input('nomor_polisi'))));
+        $request->merge(['nomor_polisi' => $normalizedPlate]);
+
+        return $request->validate([
+            'merek' => ['required', 'string', 'max:50'],
+            'model' => ['required', 'string', 'max:50'],
+            'nomor_polisi' => [
+                'required',
+                'string',
+                'max:15',
+                'regex:/^[A-Z]{1,2} [0-9]{1,4}(?: [A-Z]{1,3})?$/',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (preg_match('/^([A-Z]{1,2}) ([0-9]{1,4})(?: ([A-Z]{1,3}))?$/', (string) $value, $matches)) {
+                        if ((int) $matches[2] <= 0) {
+                            $fail('Angka pada nomor polisi tidak boleh bernilai nol (contoh benar: AB 1234 CD).');
+                        }
+                    }
+                },
+            ],
+            'tipe_konektor' => ['required', 'string'],
+            'battery_capacity_kwh' => ['nullable', 'numeric', 'min:5', 'max:250'],
+        ], [
+            'nomor_polisi.required' => 'Nomor polisi kendaraan wajib diisi.',
+            'nomor_polisi.regex' => 'Format nomor polisi harus sesuai aturan TNKB: 1–2 huruf kode wilayah, spasi, 1–4 angka, lalu opsional spasi & 1–3 huruf seri (contoh: AB 1234 CD atau B 1 EV).',
+            'battery_capacity_kwh.min' => 'Kapasitas baterai minimal 5 kWh.',
+            'battery_capacity_kwh.max' => 'Kapasitas baterai maksimal 250 kWh.',
+        ]);
     }
 
     public function selectVehicle(Request $request)
@@ -88,12 +111,17 @@ class ProfileController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
+        $phoneSpec = User::phoneValidationSpec();
+
+        $request->merge([
+            'nomor_telepon' => User::normalizePhoneNumber($request->input('nomor_telepon')),
+        ]);
 
         $request->validate([
             'nama' => 'required|string|max:255',
-            'nomor_telepon' => 'required|string|max:15',
+            'nomor_telepon' => $phoneSpec['rules'],
             'password' => 'nullable|string|min:8|confirmed',
-        ]);
+        ], $phoneSpec['messages']);
 
         $data = [
             'nama' => $request->nama,

@@ -48,11 +48,11 @@
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
                 <div>
                     <label style="display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 5px;">Latitude</label>
-                    <input type="text" name="latitude" value="{{ old('latitude', $station->latitude) }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;">
+                    <input type="number" step="any" min="-90" max="90" name="latitude" value="{{ old('latitude', $station->latitude) }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;">
                 </div>
                 <div>
                     <label style="display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 5px;">Longitude</label>
-                    <input type="text" name="longitude" value="{{ old('longitude', $station->longitude) }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;">
+                    <input type="number" step="any" min="-180" max="180" name="longitude" value="{{ old('longitude', $station->longitude) }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;">
                 </div>
             </div>
 

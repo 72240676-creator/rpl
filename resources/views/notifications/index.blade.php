@@ -735,6 +735,7 @@
                             WAKTU NOTIFIKASI
                         ====================================== --}}
                         <div class="notification-item-meta">
+                        <span class="notification-tag" style="background: #f1f5f9; color: #475569;">#{{ $notifications->count() - $loop->index }}</span>
                         @if($isAdmin)
                             <span class="notification-tag {{ $isOperationalWarning ? 'warning' : '' }}">
                                 {{ $isOperationalWarning ? 'Perlu perhatian' : 'Aktivitas operasional' }}

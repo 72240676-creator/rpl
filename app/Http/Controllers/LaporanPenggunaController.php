@@ -40,7 +40,7 @@ class LaporanPenggunaController extends Controller
                 ->store('laporan-pengguna', 'public');
         }
 
-        LaporanPengguna::create([
+        $report = LaporanPengguna::create([
             'id_user' => $request->user()->id_user,
             'id_location' => $validated['id_location'],
             'id_charger' => $validated['id_charger'] ?? null,
@@ -49,6 +49,23 @@ class LaporanPenggunaController extends Controller
             'foto' => $foto,
             'status' => 'menunggu',
         ]);
+
+        \App\Models\Notification::sendToUser(
+            (int) $request->user()->id_user,
+            'Laporan Pengaduan Terkirim',
+            "Laporan Anda mengenai '{$report->jenis_masalah}' berhasil dikirim dan menunggu peninjauan operator."
+        );
+
+        \App\Models\User::where('peran', 'operator')
+            ->where('status_akun', 'aktif')
+            ->pluck('id_user')
+            ->each(function ($operatorId) use ($report, $request) {
+                \App\Models\Notification::sendToUser(
+                    (int) $operatorId,
+                    'Laporan Pengaduan Baru',
+                    ($request->user()->nama ?? 'Pengemudi') . " melaporkan '{$report->jenis_masalah}'."
+                );
+            });
 
         return redirect()
             ->route('dashboard')

@@ -194,7 +194,7 @@
 
                 <div class="input-group">
                     <label for="email">Alamat Email Terdaftar</label>
-                    <input type="email" name="email" id="email" value="{{ old('email') }}" required placeholder="nama@email.com">
+                    <input type="email" name="email" id="email" value="{{ old('email', request('email')) }}" required placeholder="nama@email.com">
                     @error('email')
                         <span class="error-text">{{ $message }}</span>
                     @enderror

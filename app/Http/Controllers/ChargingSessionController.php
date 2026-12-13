@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\SendChargingInvoiceMail;
 use App\Models\Charger;
 use App\Models\ChargingSession;
+use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\ChargingFinishedNotification;
@@ -167,6 +168,7 @@ class ChargingSessionController extends Controller
      */
     public function show(ChargingSession $session)
     {
+        /** @var \App\Models\User $user */
         $user = Auth::user();
         $userId = $user->id_user ?? $user->id;
 
@@ -277,12 +279,26 @@ class ChargingSessionController extends Controller
         });
 
         $session = $result['session'];
-        if ($result['newly_completed'] && !$result['prepaid'] && $session->user) {
-            try {
-                $session->user->notify(new ChargingFinishedNotification($session));
-            } catch (\Exception $e) {
-                report($e);
+        if ($result['newly_completed'] && $session->user) {
+            if (!$result['prepaid']) {
+                try {
+                    $session->user->notify(new ChargingFinishedNotification($session));
+                } catch (\Exception $e) {
+                    report($e);
+                }
             }
+
+            $reservedAmount = (float) ($session->reserved_amount ?? 0);
+            $costText = 'Rp ' . number_format((float) $session->total_cost, 0, ',', '.');
+            $stopMessage = $reservedAmount > 0
+                ? "Sesi Charging #{$session->user_sequence_number} selesai. Tagihan akhir {$costText} dari dana ditahan Rp " . number_format($reservedAmount, 0, ',', '.') . '. Selesaikan pembayaran untuk mengembalikan sisa dana.'
+                : "Sesi Charging #{$session->user_sequence_number} selesai dengan total tagihan {$costText}. Silakan selesaikan pembayaran.";
+
+            Notification::sendToUser(
+                (int) ($session->user->id_user ?? $session->user_id),
+                'Sesi Charging Selesai - Menunggu Pembayaran',
+                $stopMessage
+            );
         }
 
         if ($session->status === 'paid') {
@@ -422,6 +438,7 @@ class ChargingSessionController extends Controller
 
             // 3. Buat Transaksi
             $transaction = Transaction::create([
+                'id_user' => $userId,
                 'session_id' => $session->id,
                 'invoice_number' => 'INV-' . $session->id . '-' . now()->format('YmdHis'),
                 'payment_method' => 'e-wallet',
@@ -458,6 +475,8 @@ class ChargingSessionController extends Controller
                 } catch (\Exception $e) {
                     report($e);
                 }
+
+                $this->notifyPaymentCompleted($session, $totalCost, 0.0, $earnedPoints);
             }
 
             $messageSuccess = 'Pembayaran berhasil!';
@@ -557,7 +576,12 @@ class ChargingSessionController extends Controller
 
             $lockedSession->update(['status' => 'paid']);
 
-            return ['already_paid' => false, 'earned_points' => $earnedPoints];
+            return [
+                'already_paid' => false,
+                'earned_points' => $earnedPoints,
+                'actual_cost' => (float) $totalCost,
+                'refund_amount' => (float) $refund,
+            ];
         });
 
         if ($result['already_paid']) {
@@ -581,6 +605,13 @@ class ChargingSessionController extends Controller
             } catch (\Exception $e) {
                 report($e);
             }
+
+            $this->notifyPaymentCompleted(
+                $session,
+                $result['actual_cost'],
+                $result['refund_amount'],
+                $result['earned_points']
+            );
         }
 
         $message = 'Pembayaran berhasil! Invoice telah dikirim ke Gmail Anda.';
@@ -618,19 +649,60 @@ class ChargingSessionController extends Controller
         $paidCount = $allHistories->filter($isPaidFn)->count();
         $pendingCount = $totalCount - $paidCount;
 
-        $activeFilter = in_array($request->query('status'), ['all', 'pending', 'paid'], true)
+        $financialTransactions = Transaction::with(['chargingSession.charger.location'])
+            ->where(function ($query) use ($userId) {
+                $query->where('id_user', $userId)
+                    ->orWhereHas('chargingSession', fn ($sessionQuery) => $sessionQuery->where('user_id', $userId));
+            })
+            ->latest()
+            ->get();
+        $financialCount = $financialTransactions->count();
+
+        $activeFilter = in_array($request->query('status'), ['all', 'pending', 'paid', 'transaksi'], true)
             ? $request->query('status')
             : 'all';
 
         $histories = match ($activeFilter) {
             'pending' => $allHistories->reject($isPaidFn)->values(),
             'paid' => $allHistories->filter($isPaidFn)->values(),
+            'transaksi' => collect(),
             default => $allHistories,
         };
 
         return view(
             'riwayat',
-            compact('histories', 'activeFilter', 'totalCount', 'pendingCount', 'paidCount')
+            compact(
+                'histories',
+                'activeFilter',
+                'totalCount',
+                'pendingCount',
+                'paidCount',
+                'financialTransactions',
+                'financialCount'
+            )
+        );
+    }
+
+    private function notifyPaymentCompleted(
+        ChargingSession $session,
+        float $paidAmount,
+        float $refundAmount,
+        int $earnedPoints,
+    ): void {
+        $parts = [
+            "Pembayaran Sesi Charging #{$session->user_sequence_number} sebesar Rp " . number_format($paidAmount, 0, ',', '.') . ' berhasil.',
+        ];
+        if ($refundAmount > 0) {
+            $parts[] = 'Sisa dana Rp ' . number_format($refundAmount, 0, ',', '.') . ' telah dikembalikan ke saldo Anda.';
+        }
+        if ($earnedPoints > 0) {
+            $parts[] = "Anda mendapatkan +{$earnedPoints} poin.";
+        }
+
+        Notification::sendToUser(
+            (int) ($session->user?->id_user ?? $session->user_id),
+            'Pembayaran Charging Berhasil',
+            implode(' ', $parts)
         );
     }
 }

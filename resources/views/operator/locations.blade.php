@@ -25,8 +25,8 @@
             @csrf
             <input name="nama_lokasi" placeholder="Nama lokasi" value="{{ old('nama_lokasi') }}" required>
             <input name="alamat" placeholder="Alamat" value="{{ old('alamat') }}" required>
-            <input name="latitude" type="number" step="any" placeholder="Latitude" value="{{ old('latitude') }}" required>
-            <input name="longitude" type="number" step="any" placeholder="Longitude" value="{{ old('longitude') }}" required>
+            <input name="latitude" type="number" step="any" min="-90" max="90" placeholder="Latitude (-90 s/d 90)" value="{{ old('latitude') }}" required>
+            <input name="longitude" type="number" step="any" min="-180" max="180" placeholder="Longitude (-180 s/d 180)" value="{{ old('longitude') }}" required>
             <input name="jam_operasional" placeholder="Jam operasional" value="{{ old('jam_operasional', '24 Jam') }}" required>
             <input name="fasilitas" placeholder="Fasilitas (opsional)" value="{{ old('fasilitas') }}">
             <select name="status" required>
@@ -44,8 +44,8 @@
                 @method('PUT')
                 <input name="nama_lokasi" aria-label="Nama lokasi" value="{{ $location->nama_lokasi }}" required>
                 <input name="alamat" aria-label="Alamat" value="{{ $location->alamat }}" required>
-                <input name="latitude" type="number" step="any" aria-label="Latitude" value="{{ $location->latitude }}" required>
-                <input name="longitude" type="number" step="any" aria-label="Longitude" value="{{ $location->longitude }}" required>
+                <input name="latitude" type="number" step="any" min="-90" max="90" aria-label="Latitude" value="{{ $location->latitude }}" required>
+                <input name="longitude" type="number" step="any" min="-180" max="180" aria-label="Longitude" value="{{ $location->longitude }}" required>
                 <input name="jam_operasional" aria-label="Jam operasional" value="{{ $location->jam_operasional }}" required>
                 <input name="fasilitas" aria-label="Fasilitas" value="{{ $location->fasilitas }}">
                 <select name="status" aria-label="Status" required>

@@ -146,20 +146,7 @@ class OperatorDashboardController extends Controller
         ]);
 
         // Kirim notifikasi ke pengemudi pelapor
-        if (!empty($report->id_user)) {
-            $statusLabel = match ($validated['status']) {
-                'diproses' => 'sedang diproses oleh tim teknisi',
-                'selesai' => 'telah selesai ditangani oleh tim operator',
-                default => 'telah diperbarui statusnya',
-            };
-
-            Notification::create([
-                'user_id' => $report->id_user,
-                'title' => 'Laporan Pengaduan ' . ucfirst($validated['status']),
-                'message' => "Laporan Anda mengenai '{$report->judul}' {$statusLabel}. Terima kasih telah membantu menjaga fasilitas SPKLU kami.",
-                'is_read' => false,
-            ]);
-        }
+        Notification::notifyComplaintStatusUpdated($report, $validated['status'], 'tim operator');
 
         return back()->with('success', 'Status laporan berhasil diperbarui.');
     }

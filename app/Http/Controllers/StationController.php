@@ -16,25 +16,13 @@ class StationController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'nama_lokasi'     => 'required|string|max:255',
-            'alamat'          => 'required|string',
-            'latitude'        => 'required|numeric',
-            'longitude'       => 'required|numeric',
-            'jam_operasional' => 'required|string',
-            'fasilitas'       => 'nullable|string',
-            'status'          => 'required|in:aktif,tutup_sementara,penuh,perawatan',
-            'foto'            => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-        ]);
-
-        if ($request->hasFile('foto')) {
-            $validated['foto'] = $request->file('foto')->store('stations', 'public');
-        }
+        $validated = $this->validateStationData($request);
 
         Location::create($validated);
 
         return redirect()->back()->with('success', 'Stasiun SPKLU berhasil ditambahkan!');
     }
+
     public function edit($id_location)
     {
         $station = Location::findOrFail($id_location);
@@ -44,25 +32,44 @@ class StationController extends Controller
     public function update(Request $request, $id_location)
     {
         $location = Location::findOrFail($id_location);
-        
+
+        $validated = $this->validateStationData($request);
+
+        $location->update($validated);
+
+        return redirect()->route('operator.stations.index')->with('success', 'Data stasiun berhasil diperbarui!');
+    }
+
+    /**
+     * Validasi payload tambah/ubah stasiun termasuk batas koordinat geografis
+     * agar tidak memicu numeric overflow di kolom DECIMAL(10,7).
+     */
+    private function validateStationData(Request $request): array
+    {
         $validated = $request->validate([
-            'nama_lokasi'     => 'required|string|max:255',
-            'alamat'          => 'required|string',
-            'latitude'        => 'required|numeric',
-            'longitude'       => 'required|numeric',
-            'jam_operasional' => 'required|string',
-            'fasilitas'       => 'nullable|string',
-            'status'          => 'required|in:aktif,tutup_sementara,penuh,perawatan',
-            'foto'            => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'nama_lokasi'     => ['required', 'string', 'max:255'],
+            'alamat'          => ['required', 'string'],
+            'latitude'        => ['required', 'numeric', 'between:-90,90'],
+            'longitude'       => ['required', 'numeric', 'between:-180,180'],
+            'jam_operasional' => ['required', 'string', 'max:255'],
+            'fasilitas'       => ['nullable', 'string'],
+            'status'          => ['required', 'in:aktif,tutup_sementara,penuh,perawatan'],
+            'foto'            => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:2048'],
+        ], [
+            'latitude.between'  => 'Latitude harus berada di antara -90 sampai 90 (contoh: -7.7828).',
+            'longitude.between' => 'Longitude harus berada di antara -180 sampai 180 (contoh: 110.3671).',
+            'latitude.numeric'  => 'Latitude harus berupa angka koordinat yang valid.',
+            'longitude.numeric' => 'Longitude harus berupa angka koordinat yang valid.',
         ]);
+
+        $validated['latitude'] = round((float) $validated['latitude'], 7);
+        $validated['longitude'] = round((float) $validated['longitude'], 7);
 
         if ($request->hasFile('foto')) {
             $validated['foto'] = $request->file('foto')->store('stations', 'public');
         }
 
-        $location->update($validated);
-
-        return redirect()->route('operator.stations.index')->with('success', 'Data stasiun berhasil diperbarui!');
+        return $validated;
     }
 
 
@@ -74,23 +81,26 @@ class StationController extends Controller
 
     public function storeCharger(Request $request, $id_location)
     {
-        $request->validate([
-            'device_number'  => 'required|string|unique:chargers,device_number',
-            'connector_type' => 'required|string',
-            'max_power_kw'   => 'required|numeric',
-            'price_per_kwh'  => 'required|numeric',
-            'is_online'      => 'required|boolean',
-            'status'         => 'required|in:tersedia,digunakan,rusak',
+        $validated = $request->validate([
+            'device_number'  => ['required', 'string', 'max:255', 'unique:chargers,device_number'],
+            'connector_type' => ['required', 'string', 'max:255'],
+            'max_power_kw'   => ['required', 'numeric', 'min:1', 'max:999999.99'],
+            'price_per_kwh'  => ['required', 'numeric', 'min:1', 'max:99999999.99'],
+            'is_online'      => ['required', 'boolean'],
+            'status'         => ['required', 'in:tersedia,digunakan,rusak'],
+        ], [
+            'max_power_kw.max'  => 'Daya maksimum charger maksimal 999.999,99 kW.',
+            'price_per_kwh.max' => 'Tarif per kWh maksimal Rp 99.999.999,99.',
         ]);
 
         Charger::create([
             'id_location'    => $id_location,
-            'device_number'  => $request->device_number,
-            'connector_type' => $request->connector_type,
-            'max_power_kw'   => $request->max_power_kw,
-            'price_per_kwh'  => $request->price_per_kwh,
-            'is_online'      => $request->is_online,
-            'status'         => $request->status,
+            'device_number'  => $validated['device_number'],
+            'connector_type' => $validated['connector_type'],
+            'max_power_kw'   => $validated['max_power_kw'],
+            'price_per_kwh'  => $validated['price_per_kwh'],
+            'is_online'      => $validated['is_online'],
+            'status'         => $validated['status'],
         ]);
 
         return redirect()->back()->with('success', 'Perangkat charger berhasil ditambahkan!');

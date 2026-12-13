@@ -10,7 +10,7 @@ class ExcelReportExporter
 {
     /**
      * Membuat file Microsoft Excel (.xlsx) asli dengan format tabel rapi,
-     * header berwarna, border, autofilter, freeze header, format Rupiah/kWh, dan baris total.
+     * header berwarna, kolom Dana Ditahan (Keep), border, autofilter, freeze header, dan baris total.
      */
     public function generateTransactionsWorkbook(
         Collection $transactions,
@@ -18,7 +18,8 @@ class ExcelReportExporter
         int $totalPengisian,
         float $totalDayaKwh,
         ?string $startDate = null,
-        ?string $endDate = null
+        ?string $endDate = null,
+        float $totalDanaDitahan = 0.0
     ): string {
         $tempPath = tempnam(sys_get_temp_dir(), 'ev_report_') . '.xlsx';
         $zip = new ZipArchive();
@@ -34,7 +35,15 @@ class ExcelReportExporter
         $zip->addFromString('xl/styles.xml', $this->stylesXml());
         $zip->addFromString(
             'xl/worksheets/sheet1.xml',
-            $this->sheetXml($transactions, $totalPendapatan, $totalPengisian, $totalDayaKwh, $startDate, $endDate)
+            $this->sheetXml(
+                $transactions,
+                $totalPendapatan,
+                $totalPengisian,
+                $totalDayaKwh,
+                $startDate,
+                $endDate,
+                $totalDanaDitahan
+            )
         );
 
         $zip->close();
@@ -68,7 +77,8 @@ class ExcelReportExporter
         int $totalPengisian,
         float $totalDayaKwh,
         ?string $startDate,
-        ?string $endDate
+        ?string $endDate,
+        float $totalDanaDitahan
     ): string {
         $periode = match (true) {
             $startDate && $endDate => "{$startDate} s/d {$endDate}",
@@ -80,15 +90,16 @@ class ExcelReportExporter
 
         $rows = [];
 
-        // Row 1: Title Banner
+        // Row 1: Title Banner (A1:K1)
         $rows[] = '<row r="1" ht="30" customHeight="1">'
             . $this->strCell('A1', 'LAPORAN TRANSAKSI & PENDAPATAN SPKLU - EV CHARGE', 1)
             . $this->strCell('B1', '', 1) . $this->strCell('C1', '', 1) . $this->strCell('D1', '', 1)
             . $this->strCell('E1', '', 1) . $this->strCell('F1', '', 1) . $this->strCell('G1', '', 1)
             . $this->strCell('H1', '', 1) . $this->strCell('I1', '', 1) . $this->strCell('J1', '', 1)
+            . $this->strCell('K1', '', 1)
             . '</row>';
 
-        // Row 2: Subtitle / Metadata
+        // Row 2: Subtitle / Metadata (A2:K2)
         $rows[] = '<row r="2" ht="20" customHeight="1">'
             . $this->strCell('A2', "Periode: {$periode}   |   Dicetak pada: {$printedAt}   |   PT Sumber Jaya Rejeki", 2)
             . '</row>';
@@ -96,24 +107,25 @@ class ExcelReportExporter
         // Row 3: Blank spacer
         $rows[] = '<row r="3" ht="10" customHeight="1"></row>';
 
-        // Row 4: Summary KPI Bar
+        // Row 4: Summary KPI Bar across A4:K4
         $rows[] = '<row r="4" ht="22" customHeight="1">'
             . $this->strCell('A4', 'Ringkasan:', 3)
             . $this->strCell('B4', 'Total Pendapatan', 3)
             . $this->numCell('C4', round($totalPendapatan, 2), 4)
-            . $this->strCell('D4', 'Total Sesi Pengisian', 3)
-            . $this->numCell('E4', $totalPengisian, 6)
-            . $this->strCell('F4', 'Total Daya Terpakai', 3)
-            . $this->numCell('G4', round($totalDayaKwh, 2), 5)
-            . $this->strCell('H4', 'Jumlah Baris Data', 3)
-            . $this->numCell('I4', $transactions->count(), 6)
-            . $this->strCell('J4', 'Terenkripsi & Valid', 3)
+            . $this->strCell('D4', 'Dana Ditahan (Hold)', 25)
+            . $this->numCell('E4', round($totalDanaDitahan, 2), 26)
+            . $this->strCell('F4', 'Total Sesi', 3)
+            . $this->numCell('G4', $totalPengisian, 6)
+            . $this->strCell('H4', 'Total Daya', 3)
+            . $this->numCell('I4', round($totalDayaKwh, 2), 5)
+            . $this->strCell('J4', 'Jumlah Data', 3)
+            . $this->numCell('K4', $transactions->count(), 6)
             . '</row>';
 
         // Row 5: Blank spacer
         $rows[] = '<row r="5" ht="12" customHeight="1"></row>';
 
-        // Row 6: Table Header
+        // Row 6: Table Header (A6:K6)
         $headers = [
             'A' => 'No',
             'B' => 'No. Invoice',
@@ -122,16 +134,17 @@ class ExcelReportExporter
             'E' => 'Lokasi SPKLU',
             'F' => 'Daya (kWh)',
             'G' => 'Metode Pembayaran',
-            'H' => 'Nominal (Rp)',
-            'I' => 'Status',
-            'J' => 'Tanggal & Waktu (WIB)',
+            'H' => 'Dana Ditahan / Keep (Rp)',
+            'I' => 'Nominal (Rp)',
+            'J' => 'Status',
+            'K' => 'Tanggal & Waktu (WIB)',
         ];
 
         $headerCells = '';
         foreach ($headers as $col => $title) {
             $headerCells .= $this->strCell($col . '6', $title, 7);
         }
-        $rows[] = '<row r="6" ht="26" customHeight="1">' . $headerCells . '</row>';
+        $rows[] = '<row r="6" ht="28" customHeight="1">' . $headerCells . '</row>';
 
         // Data rows starting at Row 7
         $rowNum = 7;
@@ -145,18 +158,26 @@ class ExcelReportExporter
             $centerStyle = $isZebra ? 11 : 10;
             $currStyle = $isZebra ? 13 : 12;
             $kwhStyle = $isZebra ? 15 : 14;
+            $keepStyle = $isZebra ? 28 : 27;
 
-            $invoice = $trx->type === 'topup'
-                ? 'TOPUP-' . str_pad((string) $trx->id, 6, '0', STR_PAD_LEFT)
-                : ($trx->invoice_number ?? '#TRX-' . $trx->id);
+            $invoice = $trx->displayInvoiceNumber();
+            $category = $trx->reportCategory();
+            $typeLabel = $trx->reportTypeLabel();
+            $typeStyle = match ($category) {
+                'topup' => 23,
+                'refund', 'reward' => 24,
+                'hold' => 17,
+                default => 16,
+            };
 
             $userName = $trx->user->nama ?? $trx->chargingSession->user->nama ?? 'Pengguna';
             $lokasi = $trx->chargingSession->charger->location->nama_lokasi
-                ?? ($trx->type === 'topup' ? 'Isi Saldo E-Wallet' : '-');
+                ?? ($trx->type === 'topup' ? 'Isi Saldo E-Wallet' : ($trx->type === 'reward' ? 'Tukar Poin Reward' : '-'));
 
             $kwh = $trx->chargingSession ? (float) ($trx->chargingSession->energy_consumed_kwh ?? 0) : 0.0;
+            $keptAmount = $trx->keptAmount();
             $amount = (float) ($trx->amount ?? 0);
-            $metode = strtoupper($trx->type === 'topup' ? ($trx->description ?? 'E-Wallet') : ($trx->payment_method ?? '-'));
+            $metode = strtoupper(in_array($trx->type, ['topup', 'reward'], true) ? ($trx->description ?? 'E-Wallet') : ($trx->payment_method ?? '-'));
             $statusUpper = strtoupper((string) ($trx->status ?? '-'));
             $statusLower = strtolower((string) ($trx->status ?? ''));
 
@@ -173,17 +194,22 @@ class ExcelReportExporter
             $sumKwh += $kwh;
             $sumAmount += $amount;
 
+            $keepCellXml = $keptAmount !== null
+                ? $this->numCell('H' . $rowNum, round($keptAmount, 2), $keepStyle)
+                : $this->strCell('H' . $rowNum, '-', $centerStyle);
+
             $rows[] = '<row r="' . $rowNum . '" ht="21" customHeight="1">'
                 . $this->numCell('A' . $rowNum, $index, $centerStyle)
                 . $this->strCell('B' . $rowNum, $invoice, $textStyle)
-                . $this->strCell('C' . $rowNum, strtoupper((string) $trx->type), $centerStyle)
+                . $this->strCell('C' . $rowNum, $typeLabel, $typeStyle)
                 . $this->strCell('D' . $rowNum, $userName, $textStyle)
                 . $this->strCell('E' . $rowNum, $lokasi, $textStyle)
                 . $this->numCell('F' . $rowNum, round($kwh, 2), $kwhStyle)
                 . $this->strCell('G' . $rowNum, $metode, $centerStyle)
-                . $this->numCell('H' . $rowNum, round($amount, 2), $currStyle)
-                . $this->strCell('I' . $rowNum, $statusUpper, $statusStyle)
-                . $this->strCell('J' . $rowNum, $waktu, $centerStyle)
+                . $keepCellXml
+                . $this->numCell('I' . $rowNum, round($amount, 2), $currStyle)
+                . $this->strCell('J' . $rowNum, $statusUpper, $statusStyle)
+                . $this->strCell('K' . $rowNum, $waktu, $centerStyle)
                 . '</row>';
 
             $rowNum++;
@@ -192,8 +218,8 @@ class ExcelReportExporter
 
         $lastDataRow = $rowNum - 1;
         $merges = [
-            'A1:J1',
-            'A2:J2',
+            'A1:K1',
+            'A2:K2',
         ];
 
         // Total Row
@@ -207,9 +233,10 @@ class ExcelReportExporter
                 . $this->strCell('E' . $totalRow, '', 19)
                 . $this->formulaCell('F' . $totalRow, "SUM(F7:F{$lastDataRow})", round($sumKwh, 2), 21)
                 . $this->strCell('G' . $totalRow, '', 22)
-                . $this->formulaCell('H' . $totalRow, "SUM(H7:H{$lastDataRow})", round($sumAmount, 2), 20)
-                . $this->strCell('I' . $totalRow, '', 22)
+                . $this->strCell('H' . $totalRow, '-', 22)
+                . $this->formulaCell('I' . $totalRow, "SUM(I7:I{$lastDataRow})", round($sumAmount, 2), 20)
                 . $this->strCell('J' . $totalRow, '', 22)
+                . $this->strCell('K' . $totalRow, '', 22)
                 . '</row>';
             $merges[] = "A{$totalRow}:E{$totalRow}";
         } else {
@@ -218,8 +245,9 @@ class ExcelReportExporter
                 . $this->strCell('B7', '', 10) . $this->strCell('C7', '', 10) . $this->strCell('D7', '', 10)
                 . $this->strCell('E7', '', 10) . $this->strCell('F7', '', 10) . $this->strCell('G7', '', 10)
                 . $this->strCell('H7', '', 10) . $this->strCell('I7', '', 10) . $this->strCell('J7', '', 10)
+                . $this->strCell('K7', '', 10)
                 . '</row>';
-            $merges[] = 'A7:J7';
+            $merges[] = 'A7:K7';
             $lastDataRow = 7;
         }
 
@@ -229,7 +257,7 @@ class ExcelReportExporter
         }
         $mergeXml .= '</mergeCells>';
 
-        $autoFilterXml = '<autoFilter ref="A6:J' . $lastDataRow . '"/>';
+        $autoFilterXml = '<autoFilter ref="A6:K' . $lastDataRow . '"/>';
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -242,12 +270,13 @@ class ExcelReportExporter
             . '<col min="2" max="2" width="26" customWidth="1"/>'
             . '<col min="3" max="3" width="16" customWidth="1"/>'
             . '<col min="4" max="4" width="22" customWidth="1"/>'
-            . '<col min="5" max="5" width="32" customWidth="1"/>'
+            . '<col min="5" max="5" width="30" customWidth="1"/>'
             . '<col min="6" max="6" width="15" customWidth="1"/>'
-            . '<col min="7" max="7" width="26" customWidth="1"/>'
-            . '<col min="8" max="8" width="18" customWidth="1"/>'
-            . '<col min="9" max="9" width="14" customWidth="1"/>'
-            . '<col min="10" max="10" width="22" customWidth="1"/>'
+            . '<col min="7" max="7" width="24" customWidth="1"/>'
+            . '<col min="8" max="8" width="22" customWidth="1"/>'
+            . '<col min="9" max="9" width="18" customWidth="1"/>'
+            . '<col min="10" max="10" width="14" customWidth="1"/>'
+            . '<col min="11" max="11" width="22" customWidth="1"/>'
             . '</cols>'
             . '<sheetData>' . implode('', $rows) . '</sheetData>'
             . $autoFilterXml
@@ -265,7 +294,7 @@ class ExcelReportExporter
         <numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0"/>
         <numFmt numFmtId="165" formatCode="#,##0.00&quot; kWh&quot;"/>
     </numFmts>
-    <fonts count="8">
+    <fonts count="10">
         <font><sz val="11"/><color rgb="FF1E293B"/><name val="Calibri"/></font>
         <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
         <font><i/><sz val="10"/><color rgb="FF475569"/><name val="Calibri"/></font>
@@ -274,8 +303,10 @@ class ExcelReportExporter
         <font><b/><sz val="11"/><color rgb="FF047857"/><name val="Calibri"/></font>
         <font><b/><sz val="11"/><color rgb="FFB45309"/><name val="Calibri"/></font>
         <font><b/><sz val="11"/><color rgb="FFB91C1C"/><name val="Calibri"/></font>
+        <font><b/><sz val="11"/><color rgb="FF1D4ED8"/><name val="Calibri"/></font>
+        <font><b/><sz val="11"/><color rgb="FF6D28D9"/><name val="Calibri"/></font>
     </fonts>
-    <fills count="8">
+    <fills count="10">
         <fill><patternFill patternType="none"/></fill>
         <fill><patternFill patternType="gray125"/></fill>
         <fill><patternFill patternType="solid"><fgColor rgb="FF059669"/><bgColor indexed="64"/></patternFill></fill>
@@ -284,6 +315,8 @@ class ExcelReportExporter
         <fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/><bgColor indexed="64"/></patternFill></fill>
         <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>
         <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/><bgColor indexed="64"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor indexed="64"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill>
     </fills>
     <borders count="3">
         <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -305,7 +338,7 @@ class ExcelReportExporter
     <cellStyleXfs count="1">
         <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
     </cellStyleXfs>
-    <cellXfs count="23">
+    <cellXfs count="29">
         <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
         <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
         <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
@@ -329,6 +362,12 @@ class ExcelReportExporter
         <xf numFmtId="164" fontId="5" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
         <xf numFmtId="165" fontId="4" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
         <xf numFmtId="0" fontId="4" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="0" fontId="8" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="0" fontId="9" fillId="9" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="0" fontId="6" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+        <xf numFmtId="164" fontId="6" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+        <xf numFmtId="164" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+        <xf numFmtId="164" fontId="6" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     </cellXfs>
 </styleSheet>
 XML;

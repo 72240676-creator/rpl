@@ -410,9 +410,9 @@
                     </div>
                     <p style="margin: 0; font-size: 13px; color: #b45309; line-height: 1.5;">
                         @if ($pendingReserved > 0)
-                            Sesi #{{ $latestPending->id }} (tagihan <strong>Rp {{ number_format($pendingCost, 0, ',', '.') }}</strong>) masih menahan saldo reservasi <strong>Rp {{ number_format($pendingReserved, 0, ',', '.') }}</strong>. Selesaikan sekarang agar sisa saldo <strong>Rp {{ number_format($pendingRefund, 0, ',', '.') }}</strong> otomatis kembali.
+                            Sesi #{{ $latestPending->user_sequence_number }} (tagihan <strong>Rp {{ number_format($pendingCost, 0, ',', '.') }}</strong>) masih menahan saldo reservasi <strong>Rp {{ number_format($pendingReserved, 0, ',', '.') }}</strong>. Selesaikan sekarang agar sisa saldo <strong>Rp {{ number_format($pendingRefund, 0, ',', '.') }}</strong> otomatis kembali.
                         @else
-                            Sesi #{{ $latestPending->id }} (tagihan <strong>Rp {{ number_format($pendingCost, 0, ',', '.') }}</strong>) belum diselesaikan pembayarannya.
+                            Sesi #{{ $latestPending->user_sequence_number }} (tagihan <strong>Rp {{ number_format($pendingCost, 0, ',', '.') }}</strong>) belum diselesaikan pembayarannya.
                         @endif
                     </p>
                 </div>
@@ -529,8 +529,13 @@
                     <div class="vehicle-info">
                         <span class="vehicle-icon" aria-hidden="true">🚘</span>
                         <div>
-                            <h3>Kendaraan aktif</h3>
-                            <p>{{ $vehicle->merek }} {{ $vehicle->model }} · {{ $vehicle->nomor_polisi }} · {{ $vehicle->tipe_konektor }}</p>
+                            <h3>Kendaraan aktif ({{ $vehicles->count() }} terdaftar)</h3>
+                            <p>
+                                {{ $vehicle->merek }} {{ $vehicle->model }} · {{ $vehicle->nomor_polisi }} · {{ $vehicle->tipe_konektor }}
+                                @if ($vehicle->battery_capacity_kwh)
+                                    · {{ number_format((float) $vehicle->battery_capacity_kwh, 1, ',', '.') }} kWh
+                                @endif
+                            </p>
                         </div>
                     </div>
                     <form class="vehicle-select-form" action="{{ route('vehicles.select') }}" method="POST">
@@ -540,7 +545,7 @@
                             <select id="dashboardVehicle" name="vehicle_id" required>
                                 @foreach ($vehicles as $option)
                                     <option value="{{ $option->id_vehicle }}" @selected($option->id_vehicle === $vehicle->id_vehicle)>
-                                        {{ $option->merek }} {{ $option->model }} · {{ $option->nomor_polisi }} · {{ $option->tipe_konektor }}
+                                        {{ $option->merek }} {{ $option->model }} · {{ $option->nomor_polisi }} · {{ $option->tipe_konektor }}{{ $option->battery_capacity_kwh ? ' · ' . number_format((float) $option->battery_capacity_kwh, 1, ',', '.') . ' kWh' : '' }}
                                     </option>
                                 @endforeach
                             </select>

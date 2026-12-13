@@ -47,7 +47,7 @@ class AuthController extends Controller
 
         return back()->withErrors([
             'email' => 'Email atau password salah.',
-        ]);
+        ])->onlyInput('email');
     }
 
     public function showRegisterForm()
@@ -57,12 +57,18 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
+        $phoneSpec = User::phoneValidationSpec();
+
+        $request->merge([
+            'nomor_telepon' => User::normalizePhoneNumber($request->input('nomor_telepon')),
+        ]);
+
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
-            'nomor_telepon' => ['required', 'string', 'max:15'],
+            'nomor_telepon' => $phoneSpec['rules'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ]);
+        ], $phoneSpec['messages']);
 
         $user = User::create([
             'nama' => $validated['nama'],

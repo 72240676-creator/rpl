@@ -442,7 +442,7 @@
                 </div>
 
                 <div style="display: flex; justify-content: flex-end; margin-top: -6px; margin-bottom: 14px;">
-                    <a href="{{ route('password.request') }}" style="font-size: 12px; color: #2563eb; text-decoration: none; font-weight: 500;">
+                    <a id="forgotPasswordLink" href="{{ route('password.request', array_filter(['email' => old('email')])) }}" data-base-url="{{ route('password.request') }}" style="font-size: 12px; color: #2563eb; text-decoration: none; font-weight: 500;">
                         Lupa kata sandi?
                     </a>
                 </div>
@@ -469,6 +469,18 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const emailField = document.getElementById('email');
+        const forgotLink = document.getElementById('forgotPasswordLink');
+        if (emailField && forgotLink) {
+            const syncForgotLink = function () {
+                const baseUrl = forgotLink.dataset.baseUrl || forgotLink.getAttribute('href').split('?')[0];
+                const typedEmail = emailField.value.trim();
+                forgotLink.href = typedEmail ? `${baseUrl}?email=${encodeURIComponent(typedEmail)}` : baseUrl;
+            };
+            syncForgotLink();
+            emailField.addEventListener('input', syncForgotLink);
+        }
+
         const toggleBtn = document.getElementById('togglePassword');
         const passwordField = document.getElementById('password');
         const iconShow = document.getElementById('eyeIconShow');

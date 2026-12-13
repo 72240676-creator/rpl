@@ -119,6 +119,10 @@
             <div class="label">Total Pendapatan Terverifikasi</div>
             <div class="val" style="color: #059669;">Rp {{ number_format($totalPendapatan, 0, ',', '.') }}</div>
         </div>
+        <div class="stat-card" style="background: #fffbeb; border-color: #fde68a;">
+            <div class="label" style="color: #92400e;">Dana Sedang Ditahan (Hold)</div>
+            <div class="val" style="color: #d97706;">Rp {{ number_format($totalDanaDitahan ?? 0, 0, ',', '.') }}</div>
+        </div>
         <div class="stat-card">
             <div class="label">Total Sesi Pengisian</div>
             <div class="val">{{ $totalPengisian }} Transaksi</div>
@@ -139,6 +143,7 @@
                 <th>Lokasi SPKLU</th>
                 <th>Daya (kWh)</th>
                 <th>Metode</th>
+                <th>Dana Ditahan (Keep)</th>
                 <th>Nominal (Rp)</th>
                 <th>Status</th>
                 <th>Waktu Transaksi</th>
@@ -146,25 +151,27 @@
         </thead>
         <tbody>
             @forelse($transactions as $idx => $trx)
+            @php $keptAmount = $trx->keptAmount(); @endphp
             <tr>
                 <td>{{ $idx + 1 }}</td>
                 <td style="font-family: monospace; font-weight: bold;">
-                    {{ $trx->type === 'topup'
-                        ? 'TOPUP-' . str_pad((string) $trx->id, 6, '0', STR_PAD_LEFT)
-                        : ($trx->invoice_number ?? '#TRX-' . $trx->id) }}
+                    {{ $trx->displayInvoiceNumber() }}
                 </td>
-                <td>{{ strtoupper($trx->type) }}</td>
+                <td>{{ $trx->reportTypeLabel() }}</td>
                 <td>{{ $trx->user->nama ?? $trx->chargingSession->user->nama ?? 'Pengguna' }}</td>
                 <td>{{ $trx->chargingSession->charger->location->nama_lokasi ?? ($trx->type === 'topup' ? 'Isi Saldo' : '-') }}</td>
                 <td>{{ $trx->chargingSession ? number_format($trx->chargingSession->energy_consumed_kwh ?? 0, 2) . ' kWh' : '-' }}</td>
                 <td>{{ strtoupper($trx->type === 'topup' ? ($trx->description ?? 'Midtrans') : ($trx->payment_method ?? '-')) }}</td>
+                <td style="font-weight: bold; color: {{ $keptAmount !== null ? '#b45309' : '#64748b' }};">
+                    {{ $keptAmount !== null ? 'Rp ' . number_format($keptAmount, 0, ',', '.') : '-' }}
+                </td>
                 <td style="font-weight: bold;">Rp {{ number_format($trx->amount, 0, ',', '.') }}</td>
                 <td>{{ strtoupper($trx->status) }}</td>
                 <td>{{ $trx->created_at ? $trx->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') : '-' }}</td>
             </tr>
             @empty
             <tr>
-                <td colspan="10" style="text-align: center; padding: 15px;">Tidak ada transaksi pada periode yang dipilih.</td>
+                <td colspan="11" style="text-align: center; padding: 15px;">Tidak ada transaksi pada periode yang dipilih.</td>
             </tr>
             @endforelse
         </tbody>

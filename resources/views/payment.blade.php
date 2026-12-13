@@ -395,7 +395,7 @@
 
         {{-- Rincian Sesi Pengisian --}}
         <div class="section-title">
-            <span>⚡</span> Rincian Sesi Pengisian #{{ $session->id }}
+            <span>⚡</span> Rincian Sesi Pengisian #{{ $session->user_sequence_number }}
         </div>
         <div class="details-table-card">
             <div class="detail-row">

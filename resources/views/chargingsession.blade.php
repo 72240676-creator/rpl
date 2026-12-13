@@ -527,7 +527,13 @@
 
 <div class="telemetry-container">
 
-    <x-back-link href="{{ route('scan.charge') }}" label="Kembali ke Scan Charger" />
+    @if ($isCompleted)
+        <x-back-link href="{{ route('dashboard') }}" label="Kembali ke Dashboard" />
+    @else
+        <div style="display: inline-flex; align-items: center; gap: 8px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; margin-bottom: 16px;">
+            🔒 Pengisian aktif: hentikan sesi terlebih dahulu sebelum meninggalkan halaman atau keluar akun.
+        </div>
+    @endif
 
     {{-- Telemetry Header --}}
     <div class="telemetry-header">

@@ -85,22 +85,7 @@ class LocationController extends Controller
     // Menyimpan data lokasi baru oleh operator
     public function store(Request $request)
     {
-        $request->validate([
-            'nama_lokasi' => 'required|string|max:255',
-            'alamat' => 'required|string',
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
-            'jam_operasional' => 'required|string',
-            'fasilitas' => 'nullable|string',
-            'status' => 'required|in:aktif,tutup_sementara,penuh,perawatan',
-            'foto' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
-        ]);
-
-        $data = $request->all();
-
-        if ($request->hasFile('foto')) {
-            $data['foto'] = $request->file('foto')->store('stations', 'public');
-        }
+        $data = $this->validateLocationData($request);
 
         Location::create($data);
 
@@ -112,24 +97,41 @@ class LocationController extends Controller
     {
         $location = Location::findOrFail($id);
 
-        $request->validate([
-            'nama_lokasi' => 'required|string|max:255',
-            'alamat' => 'required|string',
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
-            'jam_operasional' => 'required|string',
-            'fasilitas' => 'nullable|string',
-            'status' => 'required|in:aktif,tutup_sementara,penuh,perawatan',
-        ]);
-
-        $data = $request->all();
-
-        if ($request->hasFile('foto')) {
-            $data['foto'] = $request->file('foto')->store('stations', 'public');
-        }
+        $data = $this->validateLocationData($request);
 
         $location->update($data);
 
         return back()->with('success', 'Data lokasi SPKLU berhasil diperbarui!');
+    }
+
+    /**
+     * Validasi payload lokasi operator dengan batas koordinat geografis.
+     */
+    private function validateLocationData(Request $request): array
+    {
+        $validated = $request->validate([
+            'nama_lokasi' => ['required', 'string', 'max:255'],
+            'alamat' => ['required', 'string'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'jam_operasional' => ['required', 'string', 'max:255'],
+            'fasilitas' => ['nullable', 'string'],
+            'status' => ['required', 'in:aktif,tutup_sementara,penuh,perawatan'],
+            'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:2048'],
+        ], [
+            'latitude.between' => 'Latitude harus berada di antara -90 sampai 90 (contoh: -7.7828).',
+            'longitude.between' => 'Longitude harus berada di antara -180 sampai 180 (contoh: 110.3671).',
+            'latitude.numeric' => 'Latitude harus berupa angka koordinat yang valid.',
+            'longitude.numeric' => 'Longitude harus berupa angka koordinat yang valid.',
+        ]);
+
+        $validated['latitude'] = round((float) $validated['latitude'], 7);
+        $validated['longitude'] = round((float) $validated['longitude'], 7);
+
+        if ($request->hasFile('foto')) {
+            $validated['foto'] = $request->file('foto')->store('stations', 'public');
+        }
+
+        return $validated;
     }
 }

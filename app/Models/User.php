@@ -81,4 +81,32 @@ class User extends Authenticatable
     {
         return (float) ($this->saldo ?? 0);
     }
+
+    /**
+     * Pola nomor telepon Indonesia yang valid (08 / +628 / 628, 10–15 karakter).
+     */
+    public const PHONE_REGEX = '/^(?:08|\+?628)[0-9]{8,12}$/';
+
+    /**
+     * Normalisasi input nomor telepon dari spasi dan tanda hubung.
+     */
+    public static function normalizePhoneNumber(?string $phone): string
+    {
+        return preg_replace('/[\s\-]+/', '', trim((string) $phone)) ?? '';
+    }
+
+    /**
+     * Aturan dan pesan validasi nomor telepon yang konsisten.
+     *
+     * @return array{rules: array<int, string>, messages: array<string, string>}
+     */
+    public static function phoneValidationSpec(): array
+    {
+        return [
+            'rules' => ['required', 'string', 'max:15', 'regex:' . self::PHONE_REGEX],
+            'messages' => [
+                'nomor_telepon.regex' => 'Nomor telepon tidak valid. Gunakan 10–15 angka diawali 08 atau +628 (contoh: 081234567890).',
+            ],
+        ];
+    }
 }

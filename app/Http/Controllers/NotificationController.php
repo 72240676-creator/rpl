@@ -37,7 +37,7 @@ class NotificationController extends Controller
                 $userName = $session->user?->nama ?? 'Pengguna';
 
                 $notifications->push($this->makeAdminNotification(
-                    'Sesi charging #' . $session->id . ' ' . $status,
+                    'Sesi charging #' . $session->user_sequence_number . ' ' . $status,
                     "{$userName} · {$chargerName} · {$locationName}",
                     $session->updated_at ?? $session->start_time,
                 ));
@@ -83,15 +83,21 @@ class NotificationController extends Controller
             $notifications = Notification::where('user_id', $user->id_user)
                 ->latest()
                 ->get()
-                ->map(fn (Notification $notification) => (object) [
-                    'id' => $notification->id,
-                    'data' => [
-                        'title' => $notification->title,
-                        'message' => $notification->message,
-                    ],
-                    'read_at' => $notification->is_read ? $notification->updated_at : null,
-                    'created_at' => $notification->created_at,
-                ]);
+                ->map(function (Notification $notification) use ($user) {
+                    [$actionUrl, $actionLabel] = $this->resolveNotificationAction($notification->title, $user->isOperator());
+
+                    return (object) [
+                        'id' => $notification->id,
+                        'data' => [
+                            'title' => $notification->title,
+                            'message' => $notification->message,
+                            'action_url' => $actionUrl,
+                            'action_label' => $actionLabel,
+                        ],
+                        'read_at' => $notification->is_read ? $notification->updated_at : null,
+                        'created_at' => $notification->created_at,
+                    ];
+                });
 
             if ($user->peran === 'pengemudi') {
                 $hasOngoingSession = ChargingSession::where('user_id', $user->id_user)
@@ -201,5 +207,33 @@ class NotificationController extends Controller
             'read_at' => $createdAt,
             'created_at' => $createdAt,
         ];
+    }
+
+    /**
+     * Tentukan tautan tindak lanjut sesuai judul notifikasi akun pengguna/operator.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function resolveNotificationAction(?string $title, bool $isOperator): array
+    {
+        $titleLower = Str::lower((string) $title);
+
+        if ($isOperator && str_contains($titleLower, 'pengaduan')) {
+            return [route('operator.reports.users'), 'Kelola laporan pengguna'];
+        }
+
+        if (str_contains($titleLower, 'menunggu pembayaran')) {
+            return [route('charging.history', ['status' => 'pending']), 'Selesaikan pembayaran'];
+        }
+
+        if (
+            str_contains($titleLower, 'top-up')
+            || str_contains($titleLower, 'penukaran poin')
+            || str_contains($titleLower, 'pembayaran')
+        ) {
+            return [route('charging.history', ['status' => 'transaksi']), 'Lihat mutasi keuangan'];
+        }
+
+        return [null, null];
     }
 }

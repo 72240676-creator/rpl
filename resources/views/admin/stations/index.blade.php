@@ -1061,6 +1061,16 @@
             <input id="stationFormMode" type="hidden" name="form_mode" value="create">
             <input id="stationFormId" type="hidden" name="form_station_id" value="">
 
+            @if ($errors->any() && in_array(old('form_mode'), ['create', 'edit'], true))
+                <div class="station-alert error" role="alert">
+                    <ul style="margin: 0; padding-left: 18px;">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <div class="station-form-grid">
                 <div class="station-form-field">
                     <label for="stationName">Nama stasiun</label>
@@ -1084,11 +1094,11 @@
                 </div>
                 <div class="station-form-field">
                     <label for="stationLatitude">Latitude</label>
-                    <input id="stationLatitude" name="latitude" type="number" step="any" placeholder="-7.7828" value="{{ old('latitude') }}" required>
+                    <input id="stationLatitude" name="latitude" type="number" step="any" min="-90" max="90" placeholder="-7.7828" value="{{ old('latitude') }}" required>
                 </div>
                 <div class="station-form-field">
                     <label for="stationLongitude">Longitude</label>
-                    <input id="stationLongitude" name="longitude" type="number" step="any" placeholder="110.3671" value="{{ old('longitude') }}" required>
+                    <input id="stationLongitude" name="longitude" type="number" step="any" min="-180" max="180" placeholder="110.3671" value="{{ old('longitude') }}" required>
                 </div>
                 <div class="station-form-field full">
                     <label for="stationAddress">Alamat lengkap</label>
@@ -1133,7 +1143,7 @@
                 </select>
             </div>
             <div class="charger-form-grid three">
-                <input type="number" step="0.01" min="1" name="max_power_kw" placeholder="Daya (kW)" aria-label="Daya maksimum (kW)" required>
+                <input type="number" step="0.01" min="1" max="999999.99" name="max_power_kw" placeholder="Daya (kW)" aria-label="Daya maksimum (kW)" required>
                 <select name="status" aria-label="Status charger" required>
                     <option value="tersedia">Tersedia</option>
                     <option value="digunakan">Digunakan</option>

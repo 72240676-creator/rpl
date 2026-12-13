@@ -7,7 +7,7 @@ if (reportTable) {
     new DataTable(reportTable, {
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
-        order: [[7, 'desc']],
+        order: [[9, 'desc']],
         language: {
             search: 'Cari transaksi:',
             lengthMenu: 'Tampilkan _MENU_ transaksi',

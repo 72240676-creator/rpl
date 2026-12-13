@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Invoice #' . ($transaction->invoice_number ?? $session->id))
+@section('title', 'Invoice #' . ($transaction->invoice_number ?? $session->user_sequence_number))
 
 @section('content')
 @php
@@ -413,7 +413,7 @@
                     <tr>
                         <td>
                             <strong>Pengisian Listrik EV</strong><br>
-                            <span style="font-size: 11px; color: #64748b;">Sesi #{{ $session->id }} • {{ $charger->connector_type ?? 'Fast Charging' }}</span>
+                            <span style="font-size: 11px; color: #64748b;">Sesi #{{ $session->user_sequence_number }} • {{ $charger->connector_type ?? 'Fast Charging' }}</span>
                         </td>
                         <td>
                             {{ $startTime->format('H:i') }} - {{ $endTime->format('H:i') }} WIB<br>

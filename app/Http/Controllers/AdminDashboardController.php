@@ -6,6 +6,7 @@ use App\Models\Charger;
 use App\Models\ChargingSession;
 use App\Models\Location;
 use App\Models\LaporanPengguna;
+use App\Models\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -164,5 +165,25 @@ class AdminDashboardController extends Controller
                 ? "Laporan {$charger->device_number} berhasil diperbarui."
                 : "Laporan {$charger->device_number} diselesaikan."
         );
+    }
+
+    public function updateForwardedReportStatus(Request $request, int $id_laporan)
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:menunggu,diproses,selesai'],
+        ]);
+
+        $report = LaporanPengguna::findOrFail($id_laporan);
+        abort_unless((bool) $report->diteruskan_ke_admin, 404);
+
+        $report->update([
+            'status' => $validated['status'],
+        ]);
+
+        Notification::notifyComplaintStatusUpdated($report, $validated['status'], 'Super Admin');
+
+        return redirect()
+            ->route('admin.dashboard')
+            ->with('success', "Status laporan '{$report->jenis_masalah}' berhasil diperbarui menjadi " . ucfirst($validated['status']) . '.');
     }
 }
